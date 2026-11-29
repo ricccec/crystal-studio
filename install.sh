@@ -32,16 +32,26 @@ STEPS=7
 DRY_RUN=0
 ASSUME_YES=0
 SKIP_CHECKOUT=0
+SKIP_SAMEBOY=0
 OPEN_AFTER=""
 RGBDS_PATH_DIR=""
 
 # -- output --------------------------------------------------------------- #
 
+# Colours only when the output is a terminal, so a log stays plain text.
+if [ -t 1 ]; then
+    BOLD_CYAN='\033[1;36m' GREEN='\033[32m' BLUE='\033[34m' YELLOW='\033[33m' RED='\033[31m' RESET='\033[0m'
+else
+    BOLD_CYAN='' GREEN='' BLUE='' YELLOW='' RED='' RESET=''
+fi
+
 say() { printf '%s\n' "$*"; }
-step() { printf '\n\033[1m[%s/%s] %s\033[0m\n' "$1" "$STEPS" "$2"; }
+step() { printf "\n${BOLD_CYAN}[%s/%s] %s${RESET}\n" "$1" "$STEPS" "$2"; }
 note() { printf '      %s\n' "$*"; }
-warn() { printf '      \033[33mwarning:\033[0m %s\n' "$*"; }
-die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+found() { printf "      ${GREEN}%s${RESET}\n" "$*"; }
+fetching() { printf "      ${BLUE}%s${RESET}\n" "$*"; }
+warn() { printf "      ${YELLOW}warning:${RESET} %s\n" "$*"; }
+die() { printf "${RED}error:${RESET} %s\n" "$*" >&2; exit 1; }
 
 # Run a command, or in a dry run only show it.
 run() {
@@ -60,6 +70,7 @@ Options:
   --dry-run       show what would be done, and change nothing
   --yes           accept every default without asking
   --no-checkout   skip cloning pokecrystal
+  --no-sameboy    skip downloading SameBoy
   --open PATH     at the end, open Crystal Studio on PATH without asking
   -h, --help      show this help
 
@@ -75,6 +86,7 @@ parse_args() {
             --dry-run) DRY_RUN=1 ;;
             --yes) ASSUME_YES=1 ;;
             --no-checkout) SKIP_CHECKOUT=1 ;;
+            --no-sameboy) SKIP_SAMEBOY=1 ;;
             --open) [ $# -ge 2 ] || die "--open needs a path"; OPEN_AFTER="$2"; shift ;;
             -h|--help) usage; exit 0 ;;
             *) die "unknown option: $1 (see --help)" ;;
@@ -151,6 +163,25 @@ read_pinned_commit() {
 
 # -- the steps ------------------------------------------------------------ #
 
+explain_plan() {
+    say "This installs Crystal Studio, a terminal IDE for pret Gen-2 disassemblies."
+    say ""
+    say "It will:"
+    say "  1. check that git, curl and tar are installed"
+    say "  2. install uv, if you don't have it (it also adds $BIN_DIR to your PATH)"
+    say "  3. install Crystal Studio with uv, in its own environment"
+    say "  4. clone pokecrystal into $CHECKOUT_DIR (optional)"
+    say "  5. download RGBDS, which builds the ROM, unless yours already fits"
+    say "  6. download SameBoy, which boots the ROM, unless you have it (optional)"
+    say "  7. offer to open Crystal Studio"
+    say ""
+    say "Everything goes under $HOME, nothing runs with sudo, and you'll be asked"
+    say "before each optional step."
+    [ "$DRY_RUN" -eq 1 ] || say "Run with --dry-run to see the commands instead."
+    say ""
+    ask_yes_no "Continue?" y || { say "Nothing was changed."; exit 0; }
+}
+
 check_platform() {
     step 1 "Checking your system"
     OS=$(uname -s)
@@ -170,11 +201,11 @@ ensure_uv() {
     step 2 "Checking for uv"
     if has uv; then
         UV=$(command -v uv)
-        note "found $UV"
+        found "found $UV"
         return
     fi
     note "uv installs Python packages, and Python itself if you need it."
-    note "Installing it from https://astral.sh/uv"
+    fetching "Installing it from https://astral.sh/uv"
     if [ "$DRY_RUN" -eq 1 ]; then
         note "would run: curl -LsSf https://astral.sh/uv/install.sh | sh"
         UV="$BIN_DIR/uv"
@@ -195,14 +226,17 @@ install_studio() {
 }
 
 clone_pokecrystal() {
-    step 4 "Getting pokecrystal"
+    step 4 "Getting pokecrystal (optional)"
+    note "Crystal Studio edits a disassembly, so it needs one to open. pokecrystal is"
+    note "the original Pokémon Crystal disassembly; cloning it gives you one to try the"
+    note "IDE on. Skip this if you already have a disassembly: the installation goes on."
     if [ "$SKIP_CHECKOUT" -eq 1 ] || ! ask_yes_no "Clone pokecrystal into $CHECKOUT_DIR?" y; then
         note "skipped"
         CHECKOUT_DIR=""
         return
     fi
     if [ -d "$CHECKOUT_DIR/.git" ]; then
-        note "$CHECKOUT_DIR is already a git checkout; leaving it as it is"
+        found "$CHECKOUT_DIR is already a git checkout; leaving it as it is"
         return
     fi
     [ -e "$CHECKOUT_DIR" ] && die "$CHECKOUT_DIR exists and is not a git checkout"
@@ -224,11 +258,11 @@ ensure_rgbds() {
     if has rgbasm; then
         have=$(rgbasm --version 2>/dev/null | sed -n 's/^rgbasm v\{0,1\}\([0-9][0-9.]*\).*/\1/p')
         if [ "$have" = "$want" ]; then
-            note "found rgbasm $have, the version pokecrystal asks for"
+            found "found rgbasm $have, the version pokecrystal asks for"
             return
         fi
         if [ -n "$have" ] && version_at_least "$have" "$want"; then
-            note "found rgbasm $have; pokecrystal asks for $want, and newer versions usually work"
+            found "found rgbasm $have; pokecrystal asks for $want, and newer versions usually work"
             return
         fi
         warn "found rgbasm ${have:-of unknown version} at $(command -v rgbasm); pokecrystal asks for $want"
@@ -246,9 +280,9 @@ install_rgbds() {  # version
     dest="$DATA_DIR/rgbds-$1"
     RGBDS_PATH_DIR="$dest"
     if [ -x "$dest/rgbasm" ]; then
-        note "RGBDS $1 is already in $dest"
+        found "RGBDS $1 is already in $dest"
     else
-        note "downloading RGBDS $1 into $dest"
+        fetching "downloading RGBDS $1 into $dest"
         if [ "$DRY_RUN" -eq 1 ]; then
             note "would download https://github.com/gbdev/rgbds/releases/download/v$1/$asset"
         else
@@ -282,18 +316,22 @@ sameboy_found() {
 }
 
 ensure_sameboy() {
-    step 6 "Checking for SameBoy, which boots the ROM"
+    step 6 "Checking for SameBoy, which boots the ROM (optional)"
     if sameboy_found; then
-        note "found SameBoy"
+        found "found SameBoy"
         return
     fi
+    note "SameBoy is only needed to boot the game from the IDE; everything else works without it."
     if [ "$OS" != "Darwin" ]; then
         warn "SameBoy publishes no Linux build. Install it from your distribution, or build it"
         warn "from https://github.com/LIJI32/SameBoy, and put 'sameboy' on PATH."
-        warn "Everything else works without it; only booting the game needs it."
         return
     fi
-    note "downloading SameBoy $SAMEBOY_VERSION into $SAMEBOY_APP"
+    if [ "$SKIP_SAMEBOY" -eq 1 ] || ! ask_yes_no "Download SameBoy $SAMEBOY_VERSION into $SAMEBOY_APP?" y; then
+        note "skipped"
+        return
+    fi
+    fetching "downloading SameBoy $SAMEBOY_VERSION into $SAMEBOY_APP"
     asset="sameboy_cocoa_v$SAMEBOY_VERSION.zip"
     if [ "$DRY_RUN" -eq 1 ]; then
         note "would download https://github.com/LIJI32/SameBoy/releases/download/v$SAMEBOY_VERSION/$asset"
@@ -340,7 +378,8 @@ offer_to_open() {
 
 main() {
     parse_args "$@"
-    [ "$DRY_RUN" -eq 1 ] && say "Dry run: nothing will be changed."
+    [ "$DRY_RUN" -eq 1 ] && say "Dry run: nothing will be changed." && say ""
+    explain_plan
     check_platform
     ensure_uv
     install_studio
