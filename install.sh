@@ -50,16 +50,16 @@ PROMPT_COLOUR='\033[1;35m' PROMPT_RESET='\033[0m'
 
 say() { printf '%s\n' "$*"; }
 step() { printf "\n${BOLD_CYAN}[%s/%s] %s${RESET}\n" "$1" "$STEPS" "$2"; }
-note() { printf '      %s\n' "$*"; }
-found() { printf "      ${GREEN}%s${RESET}\n" "$*"; }
-fetching() { printf "      ${BLUE}%s${RESET}\n" "$*"; }
-warn() { printf "      ${YELLOW}warning:${RESET} %s\n" "$*"; }
+note() { printf '%s\n' "$*"; }
+found() { printf "${GREEN}%s${RESET}\n" "$*"; }
+fetching() { printf "${BLUE}%s${RESET}\n" "$*"; }
+warn() { printf "${YELLOW}warning:${RESET} %s\n" "$*"; }
 die() { printf "${RED}error:${RESET} %s\n" "$*" >&2; exit 1; }
 
 # Run a command, or in a dry run only show it.
 run() {
     if [ "$DRY_RUN" -eq 1 ]; then
-        printf '      would run: %s\n' "$*"
+        printf 'would run: %s\n' "$*"
     else
         "$@"
     fi
@@ -104,14 +104,13 @@ parse_args() {
 # terminal. With no terminal, or with --yes, the default answer is taken.
 can_ask() { [ "$ASSUME_YES" -eq 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; }
 
-# The indent defaults to the one under a step heading; pass "" for none.
-ask_yes_no() {  # question, default (y/n), [indent]
+ask_yes_no() {  # question, default (y/n)
     if ! can_ask; then
         [ "$2" = "y" ]
         return
     fi
     hint="[Y/n]"; [ "$2" = "n" ] && hint="[y/N]"
-    printf "%s${PROMPT_COLOUR}%s %s${PROMPT_RESET} " "${3-      }" "$1" "$hint" > /dev/tty
+    printf "${PROMPT_COLOUR}%s %s${PROMPT_RESET} " "$1" "$hint" > /dev/tty
     read -r answer < /dev/tty || answer=""
     case "${answer:-$2}" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
@@ -121,7 +120,7 @@ ask_path() {  # question, default
         printf '%s' "$2"
         return
     fi
-    printf "      ${PROMPT_COLOUR}%s [%s]${PROMPT_RESET} " "$1" "$(tilde "$2")" > /dev/tty
+    printf "${PROMPT_COLOUR}%s [%s]${PROMPT_RESET} " "$1" "$(tilde "$2")" > /dev/tty
     read -r answer < /dev/tty || answer=""
     answer="${answer:-$2}"
     case "$answer" in
@@ -225,7 +224,7 @@ explain_plan() {
     say "  - Optional components are only installed with your approval"
     say ""
     [ "$DRY_RUN" -eq 1 ] || { say "You can run with --dry-run to preview the commands."; say ""; }
-    ask_yes_no "Ready to get started?" y "" || { say "Installation cancelled. Nothing was changed."; exit 0; }
+    ask_yes_no "Ready to get started?" y || { say "Installation cancelled. Nothing was changed."; exit 0; }
 }
 
 check_platform() {
@@ -293,7 +292,6 @@ clone_pokecrystal() {
     [ -e "$CHECKOUT_DIR" ] && die "$CHECKOUT_DIR exists and is not a git checkout"
     pin=$(read_pinned_commit) || die "could not read the pinned commit from $PYPROJECT_URL"
     [ -n "$pin" ] || die "$PYPROJECT_URL names no pokecrystal commit"
-    note "pinned commit: $pin, the one Crystal Studio is tested against"
     run mkdir -p "$(dirname "$CHECKOUT_DIR")"
     run git clone --progress --filter=blob:none --no-checkout "$POKECRYSTAL_URL" "$CHECKOUT_DIR"
     run git -C "$CHECKOUT_DIR" switch --quiet -c "$CHECKOUT_BRANCH" "$pin"

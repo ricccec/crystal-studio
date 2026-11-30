@@ -74,8 +74,8 @@ def test_a_dry_run_changes_nothing() -> None:
         for n in range(1, STEP_COUNT + 1):
             check(f"step {n} is announced", f"[{n}/{STEP_COUNT}]" in result.stdout)
         pin: str = read_pin_with_tomllib()
-        check("it reads the same pinned commit as tomllib",
-              f"pinned commit: {pin}" in result.stdout, result.stdout)
+        check("it checks out the same pinned commit tomllib reads",
+              f"switch --quiet -c main {pin}" in result.stdout, result.stdout)
         left: list[Path] = list(home.iterdir())
         check("the home directory is still empty", not left, str(left))
 
