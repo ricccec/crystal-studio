@@ -52,6 +52,12 @@ The following adapters are currently available:
 
 Additional adapters can be developed independently using the [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) package.
 
+## AI disclosure
+
+Crystal Studio was developed with substantial assistance from AI coding agents, with humans leading the ideas, architecture, design decisions, testing, and debugging.
+
+We say this openly because AI assistance fundamentally shaped how the project was built. If you're not comfortable using AI-developed software, Crystal Studio might not be for you.
+
 ## Getting started
 
 Install Crystal Studio and everything it needs with one command, on macOS or Linux:
