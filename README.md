@@ -1,98 +1,109 @@
-# crystal-studio
+# Crystal Studio
 
-A terminal IDE for [pret](https://github.com/pret) Game Boy Gen-2
-disassemblies, with plugins for pokecrystal and
-[Polished Crystal](https://github.com/Rangi42/polishedcrystal).
+**A plugin-based terminal IDE for Pokémon Gen-2 ROM hacking.**
 
-Open a disassembly, browse its maps, edit headers and connections, add NPCs and
-warps, run the linter over what you changed, and boot the result in an emulator —
-without leaving the terminal and without hand-editing `.asm` by eye.
+Crystal Studio brings a unified development environment to [pret](https://github.com/pret) Game Boy Gen-2 disassemblies. Browse maps, place NPCs and warps, run validation, and boot your game in an emulator — without manually navigating assembly files.
 
-## Install
+![Crystal Studio main interface](docs/images/crystal-studio.png)
+
+## Features
+
+- **Map editing** — Browse maps, edit their headers and connections, and create new ones.
+- **Entity editing** — Add, edit and delete NPCs, trainers, warps, triggers, and game objects.
+- **Dialogue** — Reword a map's text, with a ruler that shows whether each line fits its text box.
+- **Validation** — Lint the whole repo, mainly for dialogue that overflows its box, and check again after every edit.
+- **Build and boot** — Build the ROM and boot it in SameBoy, standing on the map and at the position you picked.
+- **Plugin architecture** — Extend the IDE to support your own ROM hack without modifying Crystal Studio itself.
+
+| Edit an NPC | Preview every change as a diff |
+|:---:|:---:|
+| <a href="docs/images/edit-npc.png"><img src="docs/images/edit-npc.png" alt="Editing an NPC" width="400"></a> | <a href="docs/images/diff-preview.png"><img src="docs/images/diff-preview.png" alt="A change previewed as a diff" width="400"></a> |
+| **Discover bugs and issues with the bundled linter** | **Edit a trainer** |
+| <a href="docs/images/findings.png"><img src="docs/images/findings.png" alt="The findings list" width="400"></a> | <a href="docs/images/edit-trainer.png"><img src="docs/images/edit-trainer.png" alt="Editing a trainer" width="400"></a> |
+
+## Designed around plugins, not ROM hacks
+
+Crystal Studio is built around a simple architectural principle: **the IDE should not need to know which ROM hack it is editing.**
+
+Instead of hardcoding game-specific behavior, Crystal Studio delegates it to plugins through a shared interface. Each plugin provides an adapter that recognizes a compatible disassembly and declares the capabilities it supports. The IDE uses those capabilities to determine which operations and interfaces are available. If an adapter does not implement a capability, the corresponding functionality simply isn't exposed.
+
+```text
+                         Crystal Studio
+                            (the IDE)
+                                │
+                                ▼
+                       crystal-studio-api
+                                ▲
+        ┌───────────────┬───────┴───────┬───────────────┐
+        │               │               │               │
+     vanilla        polished           ...        your adapter
+  (pokecrystal)    (Polished)
+```
+
+### Supported disassemblies
+
+The following adapters are currently available:
+
+| Disassembly | Adapter |
+|---|---|
+| [pokecrystal](https://github.com/pret/pokecrystal) | Bundled |
+| [Polished Crystal](https://github.com/Rangi42/polishedcrystal) | Bundled |
+| [Pokémon Prism](https://github.com/ricccec/pokeprism) | [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools) |
+
+Additional adapters can be developed independently using the [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) package.
+
+## Getting started
+
+Install Crystal Studio and everything it needs with one command, on macOS or Linux:
 
 ```bash
-pip install git+https://github.com/ricccec/pret-toolkit \
-            git+https://github.com/ricccec/crystal-studio-api \
-            git+https://github.com/ricccec/crystal-studio
-crystal-studio /path/to/pokecrystal
+curl -sSL https://raw.githubusercontent.com/ricccec/crystal-studio/main/install.sh | sh
 ```
 
-Not on PyPI yet. Every dependency in this family is named by URL in the
-same command, which is how pip finds the ones PyPI does not have.
+[docs/installation.md](docs/installation.md) explains what it does, its options, and how to [install manually](docs/installation.md#installing-manually) with pip instead.
 
-Requires Python 3.11 or newer. Pulls in `pret-toolkit`, `crystal-studio-api`,
-`textual` and `rich`.
+## Development and testing
 
-## What it knows, and what it refuses to know
+Crystal Studio uses the test infrastructure provided by [pret-toolkit](https://github.com/ricccec/pret-toolkit).
 
-The IDE contains no hack names. It talks to whatever adapter claims the tree you
-opened, and branches on the *capabilities* that adapter declares — never on which
-hack it is. A capability an adapter does not implement shows up as an absence: no
-lint panel, no boot key, no edit form. Never a crash, and never an `if prism`.
-
-Two adapters ship here, for pokecrystal and Polished Crystal. A third, for
-Pokémon Prism, ships separately as `pokeprism-devtools`.
-
-## Teaching it your own hack
-
-You do not fork this. Implement the protocols in
-[`crystal-studio-api`](https://github.com/ricccec/crystal-studio-api)
-and register one entry point:
-
-```toml
-[project.entry-points."crystal_studio.plugins"]
-mygame = "mygame.claim"
-```
-
-Install it alongside, and the studio discovers it through the same path the two
-in-tree adapters use — which is the only way to know the seam works before
-someone depends on it.
-
-## The package
-
-The import name is `crystal_studio`: the IDE at its root, and the two bundled
-adapters under `crystal_studio.hacks`. It imports `pret_toolkit` and
-`crystal_studio_api`, and nothing sideways: `pokeprism-devtools` is a sibling,
-and neither reaches the other.
-
-## Tests
+Run the test suite against the pinned upstream disassemblies:
 
 ```bash
-pret-test               # the whole suite, against the pinned game trees
-pret-test --worktree    # the same, against your own checkouts, edits and all
+pret-test
 ```
 
-Plain scripts, not pytest: each prints `ok`/`FAIL` lines and exits non-zero.
-`pret-test` ships with `pret-toolkit`, so it is on `$PATH` once this repo is
-installed; run it from anywhere inside the repo.
+See [pret-toolkit's README](https://github.com/ricccec/pret-toolkit#testing) for how the test infrastructure works.
 
-Many read a **real disassembly** rather than a fixture, because what is being checked
-is whether the reader agrees with an actual tree.
-Each tree is pinned to the one commit the tests were written against, in
-`pyproject.toml` under `[tool.pret-test.upstreams]`:
+## Project structure
 
-- `pokecrystal` — [pret/pokecrystal](https://github.com/pret/pokecrystal) at `31880ea`
-- `polishedcrystal` — [Rangi42/polishedcrystal](https://github.com/Rangi42/polishedcrystal) at `a79dd2a`
+The Python package is named `crystal_studio`.
 
-`pret-test` checks out a clean copy of each pinned commit into
-`~/.cache/pret-toolkit/` — taken from your own checkout when it has the commit, from
-the URL otherwise — so neither your edits nor your branch change the result.
-Your checkout is found the way every command here finds one: `$<NAME>_TREE`
-(`$POKECRYSTAL_TREE`, say), or a conventional place such as `~/code/<name>`.
-`pret-test --fetch` fetches them and prints where they are. The copies hold no
-build output, so checks that need a ROM skip until you run `make` in one. A
-skipped check is counted and reported rather than passed, and `--strict` fails
-the run on one.
+- `crystal_studio` contains the IDE.
+- `crystal_studio.hacks` contains the bundled game adapters.
 
-`--worktree` is for seeing what your own edits do. A test that fails there
-because of an edit in *your* tree is a fact about your checkout: record it in
-`.known-red.json`, which is git-ignored and counts only in `--worktree` runs.
+The project depends on:
+
+- [pret-toolkit](https://github.com/ricccec/pret-toolkit) — Disassembly tooling.
+- [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) — Plugin contracts.
+- [Textual](https://github.com/Textualize/textual) — Terminal UI framework.
+- [Rich](https://github.com/Textualize/rich) — Terminal rendering.
+
+Game-specific integrations remain separate from the IDE. For example, [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools) is an independent package and does not introduce a dependency between the two projects.
+
+## Project status
+
+Crystal Studio is under active development.
+
+The plugin architecture is designed to support additional Gen-2 disassemblies without requiring changes to the core IDE. Contributions, bug reports, and third-party adapters are welcome.
+
+<!-- TODO: Add links to contribution guidelines and issue reporting if/when available. -->
 
 ## Disclaimer
 
-Not affiliated with or endorsed by Nintendo, Game Freak, Creatures or The
-Pokémon Company. Pokémon is a trademark of Nintendo.
+Crystal Studio is an independent fan-made project. It is not affiliated with or endorsed by Nintendo, Game Freak, Creatures, or The Pokémon Company.
 
-## Licence
+Pokémon is a trademark of Nintendo.
 
-MIT. See `LICENSE`.
+## License
+
+[MIT](LICENSE)
