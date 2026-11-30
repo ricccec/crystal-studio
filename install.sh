@@ -35,6 +35,7 @@ SKIP_CHECKOUT=0
 SKIP_SAMEBOY=0
 OPEN_AFTER=""
 RGBDS_PATH_DIR=""
+INSTALLED_UV=0
 
 # -- output --------------------------------------------------------------- #
 
@@ -101,13 +102,14 @@ parse_args() {
 # terminal. With no terminal, or with --yes, the default answer is taken.
 can_ask() { [ "$ASSUME_YES" -eq 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; }
 
-ask_yes_no() {  # question, default (y/n)
+# The indent defaults to the one under a step heading; pass "" for none.
+ask_yes_no() {  # question, default (y/n), [indent]
     if ! can_ask; then
         [ "$2" = "y" ]
         return
     fi
     hint="[Y/n]"; [ "$2" = "n" ] && hint="[y/N]"
-    printf '      %s %s ' "$1" "$hint" > /dev/tty
+    printf '%s%s %s ' "${3-      }" "$1" "$hint" > /dev/tty
     read -r answer < /dev/tty || answer=""
     case "${answer:-$2}" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
@@ -125,6 +127,14 @@ ask_path() {  # question, default
 # -- helpers -------------------------------------------------------------- #
 
 has() { command -v "$1" > /dev/null 2>&1; }
+
+# A path under the home directory as people write it: ~/.local/bin.
+tilde() {
+    case "$1" in
+        "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
 
 sha256_of() {
     if has shasum; then shasum -a 256 "$1" | cut -d' ' -f1
@@ -163,23 +173,55 @@ read_pinned_commit() {
 
 # -- the steps ------------------------------------------------------------ #
 
+print_banner() {
+    cat <<'EOF'
+   █████████                            █████            ████ 
+  ███░░░░░███                          ░░███            ░░███ 
+ ███     ░░░ ████████  █████ ████ ████████████   ██████  ░███ 
+░███        ░░███░░███░░███ ░███ ███░░░░░███░   ░░░░░███ ░███ 
+░███         ░███ ░░░  ░███ ░███░░█████ ░███     ███████ ░███ 
+░░███     ███░███      ░███ ░███ ░░░░███░███ ██████░░███ ░███ 
+ ░░█████████ █████     ░░███████ ██████ ░░█████░░█████████████
+  ░░░░░░░░░ ░░░░░       ░░░░░███░░░░░░   ░░░░░  ░░░░░░░░░░░░░ 
+                        ███ ░███                              
+  █████████  █████     ░░██████     █████ ███                 
+ ███░░░░░███░░███       ░░░░░░     ░░███ ░░░                  
+░███    ░░░ ███████  █████ ████  ███████ ████   ██████        
+░░█████████░░░███░  ░░███ ░███  ███░░███░░███  ███░░███       
+ ░░░░░░░░███ ░███    ░███ ░███ ░███ ░███ ░███ ░███ ░███       
+ ███    ░███ ░███ ███░███ ░███ ░███ ░███ ░███ ░███ ░███       
+░░█████████  ░░█████ ░░████████░░█████████████░░██████        
+ ░░░░░░░░░    ░░░░░   ░░░░░░░░  ░░░░░░░░░░░░░  ░░░░░░
+EOF
+}
+
 explain_plan() {
-    say "This installs Crystal Studio, a terminal IDE for pret Gen-2 disassemblies."
+    print_banner
     say ""
-    say "It will:"
-    say "  1. check that git, curl and tar are installed"
-    say "  2. install uv, if you don't have it (it also adds $BIN_DIR to your PATH)"
-    say "  3. install Crystal Studio with uv, in its own environment"
-    say "  4. clone pokecrystal into $CHECKOUT_DIR (optional)"
-    say "  5. download RGBDS, which builds the ROM, unless yours already fits"
-    say "  6. download SameBoy, which boots the ROM, unless you have it (optional)"
-    say "  7. offer to open Crystal Studio"
+    say "  INSTALLER"
+    say "  ─────────────────────────────────────────"
     say ""
-    say "Everything goes under $HOME, nothing runs with sudo, and you'll be asked"
-    say "before each optional step."
-    [ "$DRY_RUN" -eq 1 ] || say "Run with --dry-run to see the commands instead."
+    [ "$DRY_RUN" -eq 1 ] && say "Dry run: nothing will be changed." && say ""
+    say "Crystal Studio is a terminal IDE for Pokémon Gen-2 ROM hacking."
+    say "This installer sets up the IDE and everything you need to get started."
     say ""
-    ask_yes_no "Continue?" y || { say "Nothing was changed."; exit 0; }
+    say "Here's what it will do:"
+    say ""
+    say "  1. Check for required tools (git, curl and tar)"
+    say "  2. Install uv, if needed, and configure your PATH"
+    say "  3. Install Crystal Studio in an isolated Python environment"
+    say "  4. Set up a pokecrystal checkout (optional)"
+    say "  5. Install RGBDS, if needed, the toolchain used to build ROMs"
+    say "  6. Install SameBoy, an emulator for running your ROM (optional)"
+    say "  7. Offer to launch Crystal Studio"
+    say ""
+    say "Everything is installed under your home directory:"
+    say "  - No sudo or administrator privileges required"
+    say "  - No changes to your system Python environment"
+    say "  - Optional components are only installed with your approval"
+    say ""
+    [ "$DRY_RUN" -eq 1 ] || { say "You can run with --dry-run to preview the commands."; say ""; }
+    ask_yes_no "Ready to get started?" y "" || { say "Installation cancelled. Nothing was changed."; exit 0; }
 }
 
 check_platform() {
@@ -209,9 +251,11 @@ ensure_uv() {
     if [ "$DRY_RUN" -eq 1 ]; then
         note "would run: curl -LsSf https://astral.sh/uv/install.sh | sh"
         UV="$BIN_DIR/uv"
+        INSTALLED_UV=1
         return
     fi
     curl -LsSf https://astral.sh/uv/install.sh | sh
+    INSTALLED_UV=1
     UV="$BIN_DIR/uv"
     [ -x "$UV" ] || UV=$(command -v uv) || die "uv was installed but cannot be found"
 }
@@ -227,9 +271,12 @@ install_studio() {
 
 clone_pokecrystal() {
     step 4 "Getting pokecrystal (optional)"
-    note "Crystal Studio edits a disassembly, so it needs one to open. pokecrystal is"
-    note "the original Pokémon Crystal disassembly; cloning it gives you one to try the"
-    note "IDE on. Skip this if you already have a disassembly: the installation goes on."
+    say ""
+    note "Crystal Studio needs a Pokémon Gen-2 disassembly to work with."
+    note "We'll clone pokecrystal (the original Pokémon Crystal disassembly)"
+    note "so you can explore the IDE right away."
+    say ""
+    note "Already have a compatible disassembly? You can skip this step."
     if [ "$SKIP_CHECKOUT" -eq 1 ] || ! ask_yes_no "Clone pokecrystal into $CHECKOUT_DIR?" y; then
         note "skipped"
         CHECKOUT_DIR=""
@@ -246,7 +293,10 @@ clone_pokecrystal() {
     run mkdir -p "$(dirname "$CHECKOUT_DIR")"
     run git clone --progress --filter=blob:none --no-checkout "$POKECRYSTAL_URL" "$CHECKOUT_DIR"
     run git -C "$CHECKOUT_DIR" switch --quiet -c "$CHECKOUT_BRANCH" "$pin"
-    note "on branch $CHECKOUT_BRANCH at $pin; 'git pull origin master' brings it up to date"
+    short=$(printf '%s' "$pin" | cut -c1-7)
+    note "We checked out pokecrystal at $short, on branch $CHECKOUT_BRANCH: the most recent"
+    note "commit Crystal Studio is tested against, and known to work with it."
+    note "Newer commits usually work too, but aren't tested. To update: git pull origin master"
 }
 
 ensure_rgbds() {
@@ -353,11 +403,34 @@ ensure_sameboy() {
     fi
 }
 
+# The startup file of the user's login shell, as they would write it.
+shell_startup_file() {
+    case "$(basename "${SHELL:-sh}")" in
+        zsh) printf '~/.zshrc' ;;
+        bash) printf '~/.bashrc' ;;
+        *) printf '~/.profile' ;;
+    esac
+}
+
+explain_bin_dir_missing_from_path() {
+    warn "the crystal-studio command is in $(tilde "$BIN_DIR"), which this terminal's PATH doesn't include yet."
+    if [ "$INSTALLED_UV" -eq 1 ]; then
+        note "To use it in this terminal, run:"
+        note "    source $(tilde "$BIN_DIR")/env"
+        return
+    fi
+    rc=$(shell_startup_file)
+    note "Add this line to $rc:"
+    note "    export PATH=\"\$HOME/.local/bin:\$PATH\""
+    note "then run:"
+    note "    source $rc"
+}
+
 offer_to_open() {
     step 7 "Done"
     case ":$PATH:" in
         *":$BIN_DIR:"*) ;;
-        *) warn "$BIN_DIR is not on your PATH yet. Open a new terminal, or add it, to run 'crystal-studio'." ;;
+        *) explain_bin_dir_missing_from_path ;;
     esac
     target="$OPEN_AFTER"
     if [ -z "$target" ]; then
@@ -378,7 +451,6 @@ offer_to_open() {
 
 main() {
     parse_args "$@"
-    [ "$DRY_RUN" -eq 1 ] && say "Dry run: nothing will be changed." && say ""
     explain_plan
     check_platform
     ensure_uv
