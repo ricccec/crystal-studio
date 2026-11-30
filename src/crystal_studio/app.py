@@ -503,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="crystal-studio",
         description="Author a map: see it, see what's on it, see what's wrong with it.")
-    ap.add_argument("--root", type=Path, default=None, help="the pokeprism repo")
+    ap.add_argument("--root", type=Path, default=None, help="the disassembly to open (default: the one the current directory is in)")
     ap.add_argument("--hack-path", type=Path, default=None, dest="hack_path",
                     help="a claim.py (or its directory) to mount alongside the "
                          "installed adapters — for authoring one without a reinstall")
