@@ -45,6 +45,8 @@ if [ -t 1 ]; then
 else
     BOLD_CYAN='' GREEN='' BLUE='' YELLOW='' RED='' RESET=''
 fi
+# Questions only ever go to the terminal, so they are always coloured.
+PROMPT_COLOUR='\033[1;35m' PROMPT_RESET='\033[0m'
 
 say() { printf '%s\n' "$*"; }
 step() { printf "\n${BOLD_CYAN}[%s/%s] %s${RESET}\n" "$1" "$STEPS" "$2"; }
@@ -109,7 +111,7 @@ ask_yes_no() {  # question, default (y/n), [indent]
         return
     fi
     hint="[Y/n]"; [ "$2" = "n" ] && hint="[y/N]"
-    printf '%s%s %s ' "${3-      }" "$1" "$hint" > /dev/tty
+    printf "%s${PROMPT_COLOUR}%s %s${PROMPT_RESET} " "${3-      }" "$1" "$hint" > /dev/tty
     read -r answer < /dev/tty || answer=""
     case "${answer:-$2}" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
@@ -119,9 +121,14 @@ ask_path() {  # question, default
         printf '%s' "$2"
         return
     fi
-    printf '      %s [%s] ' "$1" "$2" > /dev/tty
+    printf "      ${PROMPT_COLOUR}%s [%s]${PROMPT_RESET} " "$1" "$(tilde "$2")" > /dev/tty
     read -r answer < /dev/tty || answer=""
-    printf '%s' "${answer:-$2}"
+    answer="${answer:-$2}"
+    case "$answer" in
+        "~") answer="$HOME" ;;
+        "~/"*) answer="$HOME/${answer#"~/"}" ;;
+    esac
+    printf '%s' "$answer"
 }
 
 # -- helpers -------------------------------------------------------------- #
@@ -197,9 +204,6 @@ EOF
 
 explain_plan() {
     print_banner
-    say ""
-    say "  INSTALLER"
-    say "  ─────────────────────────────────────────"
     say ""
     [ "$DRY_RUN" -eq 1 ] && say "Dry run: nothing will be changed." && say ""
     say "Crystal Studio is a terminal IDE for Pokémon Gen-2 ROM hacking."
