@@ -1,4 +1,4 @@
-"""The polishedcrystal adapter: the family's stress test, read-only.
+"""The polishedcrystal adapter: the family's stress test.
 
 Polished is a pokecrystal fork and this package leans on that ancestry
 deliberately: the label carving, the `map_attributes` grammar and the
