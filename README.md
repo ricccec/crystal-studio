@@ -72,13 +72,19 @@ curl -sSL https://raw.githubusercontent.com/ricccec/crystal-studio/main/install.
 
 Crystal Studio uses the test infrastructure provided by [pret-toolkit](https://github.com/ricccec/pret-toolkit).
 
-Run the test suite against the pinned upstream disassemblies:
+`pret-test` runs this repository's tests and its static checks, which need pyflakes. Once the IDE is installed, add pyflakes from the root of this repository:
+
+```bash
+pip install -e '.[checks]'
+```
+
+Then run the static checks and the tests, against the pinned upstream disassemblies:
 
 ```bash
 pret-test
 ```
 
-See [pret-toolkit's README](https://github.com/ricccec/pret-toolkit#testing) for how the test infrastructure works.
+See [pret-toolkit's README](https://github.com/ricccec/pret-toolkit#testing) for the difference between tests and static checks, and how the test infrastructure works.
 
 ## Project structure
 
