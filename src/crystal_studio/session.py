@@ -49,7 +49,8 @@ from crystal_studio_api import Action
 # a `MapData` wants it *from the session*: the session is the only thing that can
 # hand it one, and the split between the two files is a size, not a boundary.
 from .model import (Applied, Draft, Finding, MapData, MapGeometry, MapRef,
-                    Measured, Mutation, Preview, TextPreview, TextRef)  # noqa: F401
+                    Mutation, Preview)
+from crystal_studio_api import Measured, TextPreview, TextRef
 
 __all__ = ["Applied", "Draft", "Finding", "MapData", "MapGeometry", "MapRef",
            "Measured", "Mutation", "Preview", "Session", "SessionError",

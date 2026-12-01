@@ -29,8 +29,8 @@ from pathlib import Path
 from pret_toolkit.shared import coords
 from pret_toolkit.shared.coords import Tile
 import crystal_studio_api as contract
-from ..vanilla.events import (MapSource, arg, first_words, macro_args, mark,
-                              parse, refs, yx)
+from ..vanilla.events import (arg, first_words, macro_args, mark, parse, refs,
+                              yx)
 from .shorthand import SHORTHANDS
 
 ANCHOR = "_MapScriptHeader"

@@ -90,7 +90,7 @@ def test_falsified() -> None:
         print(f"  --   skipping: needs two built block/plain pairs under "
               f"{POLISHED}, found {len(pairs)} — run `make` there")
         return
-    (comp, _plain), (_comp2, other_plain) = pairs[0], pairs[1]
+    comp, other_plain = pairs[0][0], pairs[1][1]
     got, _ = lzp.decompress(comp.read_bytes())
     check("decoded blocks do not match a different map's plain bytes",
           got != other_plain.read_bytes(),

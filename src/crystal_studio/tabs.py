@@ -39,11 +39,10 @@ from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
-# ADD is re-exported for callers that assert on it; this file never reads it.
 # The Ref an "Add new…" row carries is minted by `contract.add_ref`, on the port
 # side of the seam — the view draws the dim row because `Tab.adds` told it to,
 # and hands back a Ref it never assembled itself.
-from crystal_studio_api import ADD, Ref, add_ref  # noqa: F401
+from crystal_studio_api import Ref, add_ref
 from .tables import Tab, prompt_column
 
 #: Every tab the studio can show, in the order it shows them. A map gets the ones

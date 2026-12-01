@@ -232,8 +232,8 @@ class _Style:
 
 
 @lru_cache(maxsize=None)
-def attrs(root: Path) -> dict[str, _Attr]:
-    out: dict[str, _Attr] = {}
+def attrs(root: Path) -> dict[str, Attr]:
+    out: dict[str, Attr] = {}
     label, const, border = "", "", ""
     conns: list[tuple[str, str, int]] = []
 
@@ -258,8 +258,8 @@ def label_of(root: Path) -> dict[str, str]:
 
 
 @lru_cache(maxsize=None)
-def dims(root: Path) -> dict[str, _Dims]:
-    out: dict[str, _Dims] = {}
+def dims(root: Path) -> dict[str, Dims]:
+    out: dict[str, Dims] = {}
     group = map_id = 0
     for raw in lines(root / "constants/map_constants.asm"):
         if _GROUP.match(raw):

@@ -20,9 +20,6 @@ from pret_toolkit.shared.edits import Edit
 import crystal_studio_api as contract
 from . import tables
 from crystal_studio_api import Action, Result
-# Crossing records that live with the rest of the seam's vocabulary in
-# `tables`, re-exported because whoever wants a MapData wants these with it.
-from crystal_studio_api import Measured, TextPreview, TextRef  # noqa: F401
 
 @dataclass(frozen=True)
 class MapRef:

@@ -29,7 +29,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as m  # noqa: E402
 from crystal_studio.hacks.vanilla import mapedit  # noqa: E402
-from crystal_studio_api import ActionError  # noqa: E402
 from crystal_studio_api import Ref  # noqa: E402
 
 TREES = {
@@ -138,7 +137,7 @@ def test_tree(name: str, tree: Path) -> None:
         if new_maps is None:
             continue
         lines = _diff_lines(orig_maps, new_maps)
-        check(f"  exactly one line moves", len(lines) == 1, f"lines {lines}")
+        check("  exactly one line moves", len(lines) == 1, f"lines {lines}")
 
         before = _args_of(tree, mapedit.MAPS, "map", label)
         after = [a.strip() for a in

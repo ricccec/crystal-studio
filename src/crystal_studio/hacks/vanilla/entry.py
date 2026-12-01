@@ -16,7 +16,6 @@ from pathlib import Path
 import crystal_studio_api as contract
 from crystal_studio_api import (FLAGS, MOVEMENTS, PALETTES, SPRITES, Action,
                                ActionError, Field, Result)
-from pret_toolkit.asmedit import regions
 from . import eventblock as eb
 from .shapes import VANILLA_LAYOUT, VANILLA_OBJECT
 

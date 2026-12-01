@@ -131,7 +131,7 @@ def _plain(row: str | Text) -> str:
     return row if isinstance(row, str) else row.plain
 
 
-class Form(ModalScreen["Preview | Draft | None"]):
+class Form(ModalScreen[Preview | Draft | None]):
     """One action's fields, and nothing else.
 
     Submitting writes nothing. It builds the action and *previews* it, which is

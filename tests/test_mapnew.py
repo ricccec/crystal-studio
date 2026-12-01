@@ -295,7 +295,7 @@ def test_seam() -> None:
         check(f"{name}: newmap crosses", form is not None)
         forms[name] = (hack, form, [f.name for f in form.FIELDS])
 
-    (vh, _, vf), (ph, _, pf) = forms["vanilla"], forms["polished"]
+    (_, _, vf), (ph, _, pf) = forms["vanilla"], forms["polished"]
     check("vanilla's header asks for a fishing group and polished's does not",
           "fishgroup" in vf and "fishgroup" not in pf)
     check("polished's asks for a location sign and vanilla's does not",
