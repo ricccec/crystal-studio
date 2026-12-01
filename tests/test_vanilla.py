@@ -688,9 +688,9 @@ def test_the_base_imports_no_adapter() -> None:
     from crystal_studio_api import action as action_module
     print("\nthe neutral base stays neutral")
     # Asked of the module Python will actually import, not of a file at a path
-    # this repo happens to contain: `contract/` belongs to another product, and a
-    # repo-relative read finds nothing once the products are separate
-    # distributions. `inspect.getsource` follows the import instead.
+    # this repo happens to contain: `crystal_studio_api` is a separate
+    # distribution, so a repo-relative read finds nothing. `inspect.getsource`
+    # follows the import instead.
     tree = ast.parse(inspect.getsource(action_module))
     deps = []
     for n in ast.walk(tree):

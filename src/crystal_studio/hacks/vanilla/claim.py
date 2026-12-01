@@ -45,10 +45,9 @@ def build(root: Path) -> Hack:
     """The vanilla :class:`crystal_studio_api.Hack`: a reader, a writer, a text linter,
     build-and-boot, and now the tile ruler under the reword box.
 
-    `measures` is read off the tree, not written down here. The reason it was
-    hardcoded false — "the dialogue font is fixed-width, so there is no VWF to
-    measure against" — had the question backwards: fixed width is what makes the
-    count *exact*, and `contract.Measured` was always denominated in tiles. What
+    `measures` is read off the tree, not written down here. The dialogue font
+    being fixed-width is what makes the count *exact*, since
+    :class:`crystal_studio_api.Measured` is denominated in tiles. What
     genuinely cannot be measured is a checkout with no charmap and no engine file
     to read them out of, so that is what is asked, and a tree that fails it gets a
     reader with no `measure` on it rather than one that would crash on a
