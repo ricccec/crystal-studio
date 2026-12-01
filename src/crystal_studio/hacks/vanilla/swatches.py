@@ -28,6 +28,12 @@ QUADS = ((0, 1, 4, 5), (2, 3, 6, 7), (8, 9, 12, 13), (10, 11, 14, 15))
 
 _RGB = re.compile(r"^\s*RGB\s+([\d, ]+)")
 _TILEPAL = re.compile(r"^\s*tilepal\s+\d+\s*,\s*(.+)")
+_REPT = re.compile(r"^\s*rept\s+(\d+)", re.IGNORECASE)
+_ENDR = re.compile(r"^\s*endr\b", re.IGNORECASE)
+_RAW_BYTE = re.compile(r"^\s*db\s+\$([0-9a-f]{1,2})\b", re.IGNORECASE)
+
+#: The palette's bits in a tile's half of a byte. The fourth is its VRAM bank.
+_PALETTE_MASK = 0b111
 
 
 def for_tileset(root: Path, tileset_const: str) -> tuple[contract.Swatch, ...]:
@@ -66,9 +72,10 @@ def _camel(name: str) -> str:
 
 @lru_cache(maxsize=None)
 def _classes(root: Path, name: str) -> tuple[str, ...]:
-    """Flat tile → class-name list for one tileset. Each `tilepal` line
-    covers eight tiles in order; the leading VRAM-bank digit adds nothing to
-    a color. The per-tileset file usually matches the tileset's name; the few
+    """Tile id → class name for one tileset. Each `tilepal` line covers eight
+    tiles in order; the leading VRAM-bank digit adds nothing to a color. Raw
+    bytes fill the ids between the two VRAM banks, so they count too. The
+    per-tileset file usually matches the tileset's name; the few
     that share another's (dark cave wears cave's colors) are resolved through
     the labels file, whose stacked `Tileset*PalMap:` labels sit over one
     INCLUDE."""
@@ -77,12 +84,28 @@ def _classes(root: Path, name: str) -> tuple[str, ...]:
         path = _included_map(root, _camel(name))
     if path is None or not path.exists():
         return ()
+    return tuple(_parse_classes(path.read_text(encoding="utf-8")))
+
+
+def _parse_classes(text: str) -> list[str]:
     classes: list[str] = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    repeats = 1
+    for raw in text.splitlines():
         if m := _TILEPAL.match(raw):
             classes += [c.strip().removeprefix("PRIORITY_")
                         for c in m.group(1).split(";")[0].split(",")]
-    return tuple(classes)
+        elif m := _REPT.match(raw):
+            repeats = int(m.group(1))
+        elif _ENDR.match(raw):
+            repeats = 1
+        elif m := _RAW_BYTE.match(raw):
+            classes += _split_byte_into_classes(int(m.group(1), 16)) * repeats
+    return classes
+
+
+def _split_byte_into_classes(value: int) -> list[str]:
+    """The classes of the two tiles one byte covers, the lower tile id first."""
+    return [CLASSES[value & _PALETTE_MASK], CLASSES[value >> 4 & _PALETTE_MASK]]
 
 
 def _included_map(root: Path, camel: str) -> Path | None:

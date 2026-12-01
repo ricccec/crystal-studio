@@ -345,6 +345,30 @@ def test_geometry_and_swatches(root: Path) -> None:
     (root / "maps/TownA.blk").write_bytes(bytes(12))
 
 
+def test_palette_map_bytes_cover_two_tiles_each(root: Path) -> None:
+    """The game looks a tile's palette up at half its id, so each raw byte
+    between the `tilepal` lines is two tiles: the low half first, then the
+    high half."""
+    print("\nraw bytes in a palette map keep the tiles after them in place")
+    from crystal_studio.hacks.vanilla import swatches
+    (root / "gfx/tilesets").mkdir(parents=True)
+    (root / "data/tilesets").mkdir(parents=True)
+    (root / "gfx/tilesets/bg_tiles.pal").write_text(_BG_TILES_PAL)
+    gray_row = "\ttilepal 0, " + ", ".join(["GRAY"] * 8) + "\n"
+    (root / "gfx/tilesets/gap_palette_map.asm").write_text(
+        gray_row * 12 + "\nrept 15\n\tdb $ff ; unused\nendr\n\tdb $21\n\n"
+        "\ttilepal 1, WATER, BROWN, GRAY, GRAY, GRAY, GRAY, GRAY, GRAY\n")
+    tiles = (0x5f, 0x60, 0x7d, 0x7e, 0x7f, 0x80, 0x81)
+    (root / "data/tilesets/gap_metatiles.bin").write_bytes(
+        b"".join(bytes([tile] * 16) for tile in tiles))
+    colors = swatches.day_colors(root)
+    drawn = [swatch[0] for swatch in swatches.for_tileset(root, "TILESET_GAP")]
+    expected = [colors[name] for name in
+                ("GRAY", "TEXT", "TEXT", "RED", "GREEN", "WATER", "BROWN")]
+    for tile, got, want in zip(tiles, drawn, expected, strict=True):
+        check(f"tile ${tile:02x} has its own palette", got == want, f"{got}, not {want}")
+
+
 def test_wild_and_roof(root: Path) -> None:
     print("\nwild slots and the group roof cross as data")
     r = hackmount.mount(root).reads
@@ -834,6 +858,16 @@ def test_real_tree() -> None:
     check("Azalea is 20×9 blocks", (g.width, g.height, len(g.blocks)) == (20, 9, 180))
     check("its swatches vary", len(set(g.swatches)) > 1)
 
+    from crystal_studio.hacks.vanilla import swatches
+    johto = swatches._classes(root, "johto")
+    check("Johto's tiles $80-$87 wear the palettes the game gives them",
+          johto[0x80:0x88] == ("BROWN",) * 3 + ("RED",) * 5, str(johto[0x80:0x88]))
+    maps = sorted((root / "gfx/tilesets").glob("*_palette_map.asm"))
+    short = [path.name for path in maps if len(
+        swatches._classes(root, path.name.removesuffix("_palette_map.asm"))) != 0xe0]
+    check("every tileset's palette map reaches tile $df", bool(maps) and not short,
+          f"{len(maps)} maps, {len(short)} short: {short[:3]}")
+
     w = r.wild("ROUTE_30")
     check("Route 30's mornings have seven grass slots",
           len(w["grass"]["morn"]) == 7)
@@ -1319,6 +1353,8 @@ def main() -> int:
     # above rests on HouseA *not* having one.
     with tempfile.TemporaryDirectory() as d:
         test_warp_deletion_crosses(_warp_fixture(Path(d)))
+    with tempfile.TemporaryDirectory() as d:
+        test_palette_map_bytes_cover_two_tiles_each(Path(d))
     test_the_base_imports_no_adapter()
     test_every_form_names_its_fields()
     test_reading_a_declared_const_set()
