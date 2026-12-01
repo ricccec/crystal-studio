@@ -1,10 +1,10 @@
-"""The pokecrystal adapter: vanilla's source dialect, read-only.
+"""The pokecrystal adapter: vanilla's source dialect.
 
-Vanilla is the family's median — polished and every modern hack write the
-same `def_*` event grammar — so this package is the cheap validation of the
-seam. It reads a
-stock pokecrystal checkout into the records `crystal_studio_api` declares and
-offers nothing else: no linter, no writes, no emulator, no text physics.
-Above the seam each of those degrades to absence, which is the whole point
-of declaring capabilities instead of branching on names.
+Vanilla is the family's median: polished and every modern hack write the same
+`def_*` event grammar. This package reads a stock pokecrystal checkout into the
+records `crystal_studio_api` declares, and writes edits back to its source. It
+also lints dialogue, and builds the game and boots it on a chosen map.
+
+It measures text in tiles when the checkout has the charmap and engine files
+the widths come from. Without them, that capability is absent.
 """
