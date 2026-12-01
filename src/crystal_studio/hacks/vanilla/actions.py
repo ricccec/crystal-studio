@@ -209,7 +209,7 @@ class AddNpc(_Entry):
     @classmethod
     def fields_for(cls, values: dict[str, str]) -> tuple[Field, ...]:
         return (cls._CONST,) + tuple(
-            OBJECT_FIELDS[s] for s in cls.shape.slots if s in _OBJECT_FIELDS)
+            OBJECT_FIELDS[s] for s in cls.shape.slots if s in OBJECT_FIELDS)
 
     def describe(self) -> str:
         who = self.text("const") or self.text("sprite")
@@ -351,7 +351,7 @@ class EditObject(_Edit):
     @classmethod
     def fields_for(cls, values: dict[str, str]) -> tuple[Field, ...]:
         return cls.FIXED + tuple(
-            OBJECT_FIELDS[s] for s in cls.shape.slots if s in _OBJECT_FIELDS)
+            OBJECT_FIELDS[s] for s in cls.shape.slots if s in OBJECT_FIELDS)
 
     def describe(self) -> str:
         return (f"{self.text('sprite') or 'object'} #"

@@ -988,6 +988,27 @@ def test_editing_round_trips(root: Path, name: str, anchor: str, shape) -> None:
           f"something else)")
 
 
+def test_every_form_names_its_fields() -> None:
+    """Building an action and running it never asks for its fields; only
+    opening its form does. So ask every registered form, in both dialects."""
+    from crystal_studio_api import Field
+    from crystal_studio.hacks.vanilla import actions as fa
+    print("\nevery registered form can say what its fields are")
+    forms: list[type] = [
+        *fa.VANILLA_EDITORS.values(), *fa.POLISHED_EDITORS.values(),
+        *(form for adders in (fa.VANILLA_ADDERS, fa.POLISHED_ADDERS)
+          for group in adders.values() for form in group)]
+    for form in forms:
+        try:
+            fields = form.fields_for({})
+        except Exception as exc:                              # noqa: BLE001
+            check(f"{form.__name__} has fields", False,
+                  f"{type(exc).__name__}: {exc}")
+            continue
+        check(f"{form.__name__} has fields",
+              bool(fields) and all(isinstance(f, Field) for f in fields))
+
+
 def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:
     """Polished's thirteen-argument `object_event` spends its last three on an
     item, a quantity and a flag where the ordinary twelve spend two on a
@@ -1299,6 +1320,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as d:
         test_warp_deletion_crosses(_warp_fixture(Path(d)))
     test_the_base_imports_no_adapter()
+    test_every_form_names_its_fields()
     test_reading_a_declared_const_set()
     test_real_tree()
     test_real_choices(paths.find_checkout("pokecrystal"), "pokecrystal")
