@@ -473,7 +473,8 @@ class Remove(Action):
     the identity the dialect itself uses, so it is the identity this trusts.
 
     The script block the entry pointed at is left alone, and the notes say
-    so: with no linter on this dialect, an orphaned block is yours to notice.
+    so: the linter doesn't check for leftover scripts, so an orphaned block is
+    yours to notice.
     """
     name = "remove"
     title = "Remove an entry"
@@ -513,6 +514,6 @@ class Remove(Action):
                          f"named it no longer assemble until they let go")
         if pointer:
             notes.append(f"{pointer} and its text stay in the file — "
-                         "no linter reads this dialect, so an orphan is "
-                         "yours to notice")
+                         "the linter doesn't check for leftover scripts, so "
+                         "an orphan is yours to notice")
         return Result(self.describe(), [block.to_edit(root, self.describe())], notes)
