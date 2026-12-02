@@ -50,7 +50,7 @@ The following adapters are currently available:
 | [Polished Crystal](https://github.com/Rangi42/polishedcrystal) | Bundled |
 | [Pokémon Prism](https://github.com/ricccec/pokeprism) | [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools) |
 
-Additional adapters can be developed independently using the [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) package.
+To add support for another disassembly, write an adapter with the [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) package. Crystal Studio itself doesn't change.
 
 ## AI disclosure
 
@@ -68,47 +68,11 @@ curl -sSL https://raw.githubusercontent.com/ricccec/crystal-studio/main/install.
 
 [docs/installation.md](docs/installation.md) explains what it does, its options, and how to [install manually](docs/installation.md#installing-manually) with pip instead.
 
-## Development and testing
-
-Crystal Studio uses the test infrastructure provided by [pret-toolkit](https://github.com/ricccec/pret-toolkit).
-
-`pret-test` runs this repository's tests and its static checks, which need pyflakes. Once the IDE is installed, add pyflakes from the root of this repository:
-
-```bash
-pip install -e '.[checks]'
-```
-
-Then run the static checks and the tests, against the pinned upstream disassemblies:
-
-```bash
-pret-test
-```
-
-See [pret-toolkit's README](https://github.com/ricccec/pret-toolkit#testing) for the difference between tests and static checks, and how the test infrastructure works.
-
-## Project structure
-
-The Python package is named `crystal_studio`.
-
-- `crystal_studio` contains the IDE.
-- `crystal_studio.hacks` contains the bundled game adapters.
-
-The project depends on:
-
-- [pret-toolkit](https://github.com/ricccec/pret-toolkit) — Disassembly tooling.
-- [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) — Plugin contracts.
-- [Textual](https://github.com/Textualize/textual) — Terminal UI framework.
-- [Rich](https://github.com/Textualize/rich) — Terminal rendering.
-
-Game-specific integrations remain separate from the IDE. For example, [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools) is an independent package and does not introduce a dependency between the two projects.
-
 ## Project status
 
 Crystal Studio is under active development.
 
-The plugin architecture is designed to support additional Gen-2 disassemblies without requiring changes to the core IDE. Contributions, bug reports, and third-party adapters are welcome.
-
-<!-- TODO: Add links to contribution guidelines and issue reporting if/when available. -->
+The plugin architecture is designed to support additional Gen-2 disassemblies without requiring changes to the core IDE. Contributions, [bug reports](https://github.com/ricccec/crystal-studio/issues), and third-party adapters are welcome. To work on Crystal Studio's own source, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 

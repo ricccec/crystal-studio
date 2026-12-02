@@ -57,7 +57,10 @@ pip install \
     git+https://github.com/ricccec/crystal-studio
 ```
 
-Install RGBDS and SameBoy yourself, as listed under [Requirements](#requirements).
+Then install RGBDS and SameBoy yourself:
+
+- **RGBDS:** follow your disassembly's `INSTALL.md` ([pokecrystal's](https://github.com/pret/pokecrystal/blob/master/INSTALL.md)), which names the version it needs and how to get it on each system. RGBDS's own [install guide](https://rgbds.gbdev.io/install) covers the rest.
+- **SameBoy:** on macOS, download it from its [downloads page](https://sameboy.github.io/downloads/). On Linux, install it from your distribution's packages if they have it, or [build it from source](https://github.com/LIJI32/SameBoy#compilation).
 
 ## Launching
 
