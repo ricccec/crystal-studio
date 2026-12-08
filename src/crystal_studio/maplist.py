@@ -26,7 +26,7 @@ class MapList(Vertical):
     DEFAULT_CSS = """
     MapList { width: 30; border-right: solid $panel; }
     MapList Input { border: none; height: 3; }
-    MapList OptionList { height: 1fr; border: none; }
+    MapList OptionList, MapList OptionList:focus { height: 1fr; border: none; }
     """
 
     class Chosen(Message):
