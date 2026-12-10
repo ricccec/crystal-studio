@@ -11,12 +11,10 @@ checkout itself is never written.
 
 from __future__ import annotations
 
-import importlib
 import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -25,11 +23,13 @@ from pret_toolkit.shared import paths  # noqa: E402
 from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
 from crystal_studio_api.mount import NearMiss  # noqa: E402
 from crystal_studio_api import Hack  # noqa: E402
+from crystal_studio_hacks.maplabels import top_level_labels  # noqa: E402
+from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
+from crystal_studio_hacks.vanilla import claim as vanilla_claim  # noqa: E402
 
 
 class _Tally:
     failed: int = 0
-    known_gap: int = 0
 
 
 TALLY = _Tally()
@@ -39,25 +39,11 @@ ANCHOR = "_MapEvents"
 HEADER_ANCHOR = "_MapScriptHeader"
 LABEL_AT_COLUMN_ZERO = re.compile(r"^\w+::?", re.MULTILINE)
 
-LabelReader = Callable[[str], list[str]]
-
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         TALLY.failed += 1
-
-
-def strict_expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
-    """An invariant we want and do not meet yet. Failing it is expected; holding
-    it is a failure of the suite, because the marker must then become a check()."""
-    if invariant_holds:
-        TALLY.failed += 1
-        print(f"  [FAIL] {label} — [XPASS] the gap is closed; promote this to check()"
-              f"{f' — {detail}' if detail else ''}")
-    else:
-        TALLY.known_gap += 1
-        print(f"  [XFAIL] {label} — known gap{f': {detail}' if detail else ''}")
 
 
 def _pinned_pokecrystal() -> Path:
@@ -68,25 +54,13 @@ def _pinned_pokecrystal() -> Path:
     return root
 
 
-def _fetch_top_level_labels() -> LabelReader | None:
-    """`top_level_labels` of the maplabels module, or None while it is not built."""
-    try:
-        module = importlib.import_module("crystal_studio_hacks.maplabels")
-    except ImportError:
-        return None
-    reader: LabelReader | None = getattr(module, "top_level_labels", None)
-    return reader
-
-
 def _vanilla_claims(root: Path) -> Hack | NearMiss:
-    claim = importlib.import_module("crystal_studio_hacks.vanilla.claim")
-    answer: Hack | NearMiss = claim.claims(root)
+    answer: Hack | NearMiss = vanilla_claim.claims(root)
     return answer
 
 
 def _polished_claims(root: Path) -> Hack | NearMiss:
-    claim = importlib.import_module("crystal_studio_hacks.polished.claim")
-    answer: Hack | NearMiss = claim.claims(root)
+    answer: Hack | NearMiss = polished_claim.claims(root)
     return answer
 
 
@@ -153,9 +127,9 @@ def test_anchor_moved_into_the_middle_is_refused(pinned: Path) -> None:
             (root / f"maps/{label}.asm").read_text(encoding="utf-8"), label)
         _write_map(root, label, moved)
         answer = _vanilla_claims(root)
-        strict_expected_gap("1. an anchor with labels after it is a near-miss",
-                            isinstance(answer, NearMiss),
-                            f"answered {type(answer).__name__}, label after the anchor: {following}")
+        check("1. an anchor with labels after it is a near-miss",
+              isinstance(answer, NearMiss),
+              f"answered {type(answer).__name__}, label after the anchor: {following}")
 
 
 def test_near_miss_names_the_case(pinned: Path) -> None:
@@ -167,22 +141,22 @@ def test_near_miss_names_the_case(pinned: Path) -> None:
         _write_map(root, label, moved)
         want = f"{label}{ANCHOR}: is followed by {following}:, so it does not close maps/{label}.asm"
         reason = _reason_of(_vanilla_claims(root))
-        strict_expected_gap("2a. the reason names the label that follows the anchor",
-                            want in reason, f"reason: {reason!r}")
+        check("2a. the reason names the label that follows the anchor",
+              want in reason, f"reason: {reason!r}")
 
         renamed = original.replace(f"\n{label}{ANCHOR}:", f"\n{label}Renamed:")
         assert renamed != original, "the anchor line was not found to rename"
         _write_map(root, label, renamed)
         want = f"maps/{label}.asm has no {label}{ANCHOR}: label"
         reason = _reason_of(_vanilla_claims(root))
-        strict_expected_gap("2b. the reason says the anchor label is missing",
-                            want in reason, f"reason: {reason!r}")
+        check("2b. the reason says the anchor label is missing",
+              want in reason, f"reason: {reason!r}")
 
         _write_map(root, label, "\tdb 0\n; no labels here\n")
         want = f"maps/{label}.asm has no labels"
         reason = _reason_of(_vanilla_claims(root))
-        strict_expected_gap("2c. the reason says the file has no labels",
-                            want in reason, f"reason: {reason!r}")
+        check("2c. the reason says the file has no labels",
+              want in reason, f"reason: {reason!r}")
 
 
 def test_pinned_pokecrystal_is_claimed(pinned: Path) -> None:
@@ -223,18 +197,13 @@ def test_trailing_material_after_the_anchor_body_is_fine(pinned: Path) -> None:
 
 
 def test_every_pokecrystal_map_ends_with_its_anchor(pinned: Path) -> None:
-    read_labels = _fetch_top_level_labels()
     files = sorted((pinned / "maps").glob("*.asm"))
     check(f"7a. the census sees {PINNED_VANILLA_MAP_COUNT} map files",
           len(files) == PINNED_VANILLA_MAP_COUNT, f"saw {len(files)}")
-    if read_labels is None:
-        strict_expected_gap("7b. every map's last top-level label is its own anchor",
-                            False, "top_level_labels is not built yet")
-        return
     wrong = [f.stem for f in files
-             if read_labels(f.read_text(encoding="utf-8"))[-1:] != [f"{f.stem}{ANCHOR}"]]
-    strict_expected_gap("7b. every map's last top-level label is its own anchor",
-                        not wrong, f"{len(wrong)} differ: {wrong[:3]}")
+             if top_level_labels(f.read_text(encoding="utf-8"))[-1:] != [f"{f.stem}{ANCHOR}"]]
+    check("7b. every map's last top-level label is its own anchor",
+          not wrong, f"{len(wrong)} differ: {wrong[:3]}")
 
 
 def test_another_maps_anchor_at_the_tail_is_refused(pinned: Path) -> None:
@@ -250,11 +219,6 @@ def test_another_maps_anchor_at_the_tail_is_refused(pinned: Path) -> None:
 
 
 def test_top_level_labels_reads_column_zero_labels_only() -> None:
-    read_labels = _fetch_top_level_labels()
-    if read_labels is None:
-        strict_expected_gap("9. top_level_labels reads column-0 labels only",
-                            False, "top_level_labels is not built yet")
-        return
     text = ("DEF PRICE EQU 100\n"
             "First:\n\tdb 0\n"
             "\tIndented:\n"
@@ -264,12 +228,12 @@ def test_top_level_labels_reads_column_zero_labels_only() -> None:
             "Second::\n"
             "Third: ; a comment after the colon\n"
             "; Commented:\n")
-    got = read_labels(text)
-    strict_expected_gap("9a. indented, .local, DEF and comment lines are ignored; `::` and a "
+    got: list[str] = top_level_labels(text)
+    check("9a. indented, .local, DEF and comment lines are ignored; `::` and a "
                         "trailing comment are accepted",
                         got == ["First", "Second", "Third"], f"got {got}")
-    strict_expected_gap("9b. an empty string has no labels", read_labels("") == [],
-                        f"got {read_labels('')}")
+    check("9b. an empty string has no labels", top_level_labels("") == [],
+                        f"got {top_level_labels('')}")
 
 
 def main() -> int:
@@ -283,7 +247,7 @@ def main() -> int:
     test_every_pokecrystal_map_ends_with_its_anchor(pinned)
     test_another_maps_anchor_at_the_tail_is_refused(pinned)
     test_top_level_labels_reads_column_zero_labels_only()
-    print(f"\n{TALLY.known_gap} expected failure(s), {TALLY.failed} failed")
+    print(f"\n{TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
