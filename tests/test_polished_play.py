@@ -26,8 +26,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio.hacks.polished import mapread, objects, savefile  # noqa: E402
-from crystal_studio.hacks.vanilla.read import dims, label_of  # noqa: E402
+from crystal_studio_hacks.polished import mapread, objects, savefile  # noqa: E402
+from crystal_studio_hacks.vanilla.read import dims, label_of  # noqa: E402
 from pret_toolkit.shared.overworld import blockdata  # noqa: E402
 from pret_toolkit.shared.symfile import SymFile  # noqa: E402
 

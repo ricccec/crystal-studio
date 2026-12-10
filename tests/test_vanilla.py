@@ -350,7 +350,7 @@ def test_palette_map_bytes_cover_two_tiles_each(root: Path) -> None:
     between the `tilepal` lines is two tiles: the low half first, then the
     high half."""
     print("\nraw bytes in a palette map keep the tiles after them in place")
-    from crystal_studio.hacks.vanilla import swatches
+    from crystal_studio_hacks.vanilla import swatches
     (root / "gfx/tilesets").mkdir(parents=True)
     (root / "data/tilesets").mkdir(parents=True)
     (root / "gfx/tilesets/bg_tiles.pal").write_text(_BG_TILES_PAL)
@@ -582,7 +582,7 @@ def test_warp_deletion_crosses(root: Path) -> None:
     is a record rather than a constant.
     """
     print("\ndeleting a warp: the renumber crosses, the door goes nowhere, two refuse")
-    from crystal_studio.hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import write as VW
     from pret_toolkit.asmedit import warpdel
 
     house = root / "maps/HouseA.asm"
@@ -858,7 +858,7 @@ def test_real_tree() -> None:
     check("Azalea is 20×9 blocks", (g.width, g.height, len(g.blocks)) == (20, 9, 180))
     check("its swatches vary", len(set(g.swatches)) > 1)
 
-    from crystal_studio.hacks.vanilla import swatches
+    from crystal_studio_hacks.vanilla import swatches
     johto = swatches._classes(root, "johto")
     check("Johto's tiles $80-$87 wear the palettes the game gives them",
           johto[0x80:0x88] == ("BROWN",) * 3 + ("RED",) * 5, str(johto[0x80:0x88]))
@@ -891,8 +891,8 @@ def test_real_warp_deletion(root: Path, name: str, anchor: str, grammar,
         return
     print(f"\na warp comes out of the real {name}, and nothing else moves")
     import shutil
-    from crystal_studio.hacks.vanilla import eventblock as EB
-    from crystal_studio.hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import eventblock as EB
+    from crystal_studio_hacks.vanilla import write as VW
     from pret_toolkit.shared.edits import apply_edits
     from pret_toolkit.asmedit import warpdel
 
@@ -967,8 +967,8 @@ def test_editing_round_trips(root: Path, name: str, anchor: str, shape) -> None:
     if not (root / "maps").is_dir():
         print(f"  --   skipping: {paths.explain_missing_checkout(root.name)}")
         return
-    from crystal_studio.hacks.vanilla import actions as fa
-    from crystal_studio.hacks.vanilla import eventblock as EB
+    from crystal_studio_hacks.vanilla import actions as fa
+    from crystal_studio_hacks.vanilla import eventblock as EB
     print(f"\nevery entry in {name} survives being edited into itself")
     tail = {"warp": ("to_map", "their_warp"), "coord": ("scene", "script"),
             "bg": ("kind", "points_at")}
@@ -1026,7 +1026,7 @@ def test_every_form_names_its_fields() -> None:
     """Building an action and running it never asks for its fields; only
     opening its form does. So ask every registered form, in both dialects."""
     from crystal_studio_api import Field
-    from crystal_studio.hacks.vanilla import actions as fa
+    from crystal_studio_hacks.vanilla import actions as fa
     print("\nevery registered form can say what its fields are")
     forms: list[type] = [
         *fa.VANILLA_EDITORS.values(), *fa.POLISHED_EDITORS.values(),
@@ -1049,7 +1049,7 @@ def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:
     pointer and a flag. Rewriting one with the twelve-slot shape would slide
     the flag into the quantity, so it refuses and names the line — the same
     choice `read_set` makes about a constant `PURGE` took away."""
-    from crystal_studio.hacks.vanilla import actions as fa
+    from crystal_studio_hacks.vanilla import actions as fa
     from crystal_studio_api import ActionError
     print("\nan object_event whose trailing args mean something else refuses")
     src = root / "maps/TownA.asm"
@@ -1078,7 +1078,7 @@ def test_adding_an_entry(root: Path) -> None:
     """The three adders that cross, and the one refusal that keeps a map
     assembling: a name on a partially-named const list would take an ordinal
     that belongs to somebody else."""
-    from crystal_studio.hacks.vanilla import actions as fa
+    from crystal_studio_hacks.vanilla import actions as fa
     from crystal_studio_api import ActionError
     print("\nadding an entry: three lists cross, and the fourth says why not")
 
@@ -1118,7 +1118,7 @@ def test_adding_an_entry(root: Path) -> None:
 def test_resizing_crosses(root: Path) -> None:
     """TOWN_A is `map_const TOWN_A,  4, 3` — width 4, height 3, twelve blocks."""
     print("\nresizing crosses the seam")
-    from crystal_studio.hacks.vanilla.resize import VANILLA
+    from crystal_studio_hacks.vanilla.resize import VANILLA
     from pret_toolkit.asmedit import mapresize as MR
 
     DIMS = "constants/map_constants.asm"
@@ -1197,7 +1197,7 @@ def test_the_resize_form(root: Path) -> None:
     """
     print("\nthe family resize form asks the same thing the mechanism does")
     from crystal_studio_api import ActionError
-    from crystal_studio.hacks.vanilla.resize import VANILLA
+    from crystal_studio_hacks.vanilla.resize import VANILLA
     from pret_toolkit.asmedit import mapresize as MR
 
     form = Session(root).form("resize")
@@ -1257,13 +1257,13 @@ def test_shared_blocks_refuse(tmp: Path) -> None:
     """The family stacks several labels on one INCBIN constantly — resizing one
     of a pair would corrupt the other, whose dimension constant does not move."""
     print("\ntwo maps sharing one grid refuse to be resized")
-    from crystal_studio.hacks.vanilla.resize import VANILLA
+    from crystal_studio_hacks.vanilla.resize import VANILLA
     from pret_toolkit.asmedit import mapresize as MR
 
     root = _fixture(tmp / "shared")
     (root / "data/maps/blocks.asm").write_text(
         'TownA_Blocks:\nHouseA_Blocks:\n\tINCBIN "maps/TownA.blk"\n')
-    from crystal_studio.hacks.vanilla import read as r
+    from crystal_studio_hacks.vanilla import read as r
     r._blk.cache_clear()
     try:
         MR.resize(root, "TOWN_A", "bottom", "grow", 1, dialect=VANILLA)
@@ -1287,7 +1287,7 @@ def test_real_resize(name: str, dialect) -> None:
         print(f"\n({name} not checked out — skipping)")
         return
     print(f"\nevery {name} map, against both readings of its dimension line")
-    from crystal_studio.hacks.vanilla import read as r
+    from crystal_studio_hacks.vanilla import read as r
     from pret_toolkit.asmedit.mapresize import MapShape
 
     flipped = MapShape(dialect.shape.path, dialect.shape.macro, height_first=True)
@@ -1363,18 +1363,18 @@ def main() -> int:
     test_real_choices(paths.find_checkout("polishedcrystal"),
                       "polishedcrystal")
 
-    from crystal_studio.hacks.vanilla import actions as FA
+    from crystal_studio_hacks.vanilla import actions as FA
     test_editing_round_trips(paths.find_checkout("pokecrystal"),
                              "pokecrystal", "_MapEvents", FA.VANILLA_OBJECT)
     test_editing_round_trips(paths.find_checkout("polishedcrystal"),
                              "polishedcrystal", "_MapScriptHeader",
                              FA.POLISHED_OBJECT)
 
-    from crystal_studio.hacks.vanilla.resize import VANILLA, polished
+    from crystal_studio_hacks.vanilla.resize import VANILLA, polished
     test_real_resize("pokecrystal", VANILLA)
     test_real_resize("polishedcrystal", polished())
 
-    from crystal_studio.hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import write as VW
     test_real_warp_deletion(paths.find_checkout("pokecrystal"), "pokecrystal",
                             "_MapEvents", VW.WARPS, "AzaleaTown", "AZALEA_TOWN")
     test_real_warp_deletion(paths.find_checkout("polishedcrystal"),

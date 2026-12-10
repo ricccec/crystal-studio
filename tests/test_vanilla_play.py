@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The vanilla save patcher, round-tripped — and the check falsified first.
 
-`hacks/vanilla/savefile.py` stands you on a map by writing four bytes into a stock
+`crystal_studio_hacks/vanilla/savefile.py` stands you on a map by writing four bytes into a stock
 Gen-2 save and fixing the checksum the game verifies on load. The way to trust a
 writer is the one in `docs` — round-trip real bytes and read them back — and the
 way to trust the round-trip is to make it fail on purpose first. So each check
@@ -25,7 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio.hacks.vanilla import savefile  # noqa: E402
+from crystal_studio_hacks.vanilla import savefile  # noqa: E402
 from pret_toolkit.shared.symfile import Symbol, SymFile  # noqa: E402
 
 FAILED = 0
@@ -182,7 +182,7 @@ def test_build_toolchain_default_and_override() -> None:
     toolchain (`RGBDS=""`) — the difference that closes the live build loop. But
     a caller who knows the machine's `rgbds` better must win. Prove both, without
     running `make`."""
-    from crystal_studio.hacks.vanilla import play  # noqa: PLC0415
+    from crystal_studio_hacks.vanilla import play  # noqa: PLC0415
     from pret_toolkit.shared import make as make_mod  # noqa: PLC0415
 
     print("\nvanilla's build: the rgbds default clears the pin, and a caller can override it")
@@ -221,7 +221,7 @@ def test_targets_are_read_from_the_makefile() -> None:
     checkout, then the validation the parse feeds."""
     import tempfile  # noqa: PLC0415
 
-    from crystal_studio.hacks.vanilla import play  # noqa: PLC0415
+    from crystal_studio_hacks.vanilla import play  # noqa: PLC0415
     from crystal_studio_api import PlayError  # noqa: PLC0415
 
     print("\nvanilla's targets are the Makefile's `roms :=` list, read not guessed")
@@ -298,7 +298,7 @@ def test_real_map_resolution() -> None:
     the `(group, number)` the save stores. That parse runs against the real tree
     with no build at all, so check it there — against values `map_constants.asm`
     spells in its own trailing comments."""
-    from crystal_studio.hacks.vanilla import play  # noqa: PLC0415
+    from crystal_studio_hacks.vanilla import play  # noqa: PLC0415
 
     root = paths.find_checkout("pokecrystal")
     print("\na real pokecrystal checkout resolves maps to the group/number it comments")
@@ -327,7 +327,7 @@ def test_the_boot_rebuilds_the_whole_map() -> None:
     with itself but not the game can't pass. Two maps: an outdoor town with
     connections and NPCs, and an indoor lab.
     """
-    from crystal_studio.hacks.vanilla import play  # noqa: PLC0415
+    from crystal_studio_hacks.vanilla import play  # noqa: PLC0415
     from pret_toolkit.shared.overworld import blockdata, people  # noqa: PLC0415
 
     root = paths.find_checkout("pokecrystal")

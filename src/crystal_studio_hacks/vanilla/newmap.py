@@ -290,7 +290,7 @@ def offers(root: Path, dialect: FamilyNewMap, kind: str) -> list[str] | None:
     this tree's author keeps the grids they draw.
     """
     if kind in (contract.SCRIPT_SECTIONS, contract.BLOCK_SECTIONS):
-        from ...mapadd import section_choices
+        from ..mapadd import section_choices
         return section_choices(dialect.placements(root), kind)
     if kind == contract.GROUPS:
         # A number, not a name — the only reason to offer a list of numbers is

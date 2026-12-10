@@ -29,11 +29,11 @@ Building and booting a ROM also needs RGBDS and SameBoy; see
 
 ## Project structure
 
-The Python package is `crystal_studio`:
+The distribution ships two Python packages:
 
 - `crystal_studio` is the IDE.
-- `crystal_studio.hacks` holds the two bundled adapters, `vanilla` (pokecrystal)
-  and `polished` (Polished Crystal).
+- `crystal_studio_hacks` holds the two bundled adapters, `vanilla` (pokecrystal)
+  and `polished` (Polished Crystal), and the new-map code they share.
 
 It depends on:
 

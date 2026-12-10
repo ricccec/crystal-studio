@@ -220,7 +220,7 @@ class Writer:
             from .resize import VANILLA, resize_for
             return resize_for(self._resize or VANILLA, "Family")
         if name == "newmap":
-            from ...mapadd import newmap_for
+            from ..mapadd import newmap_for
             d = self._newmap or newmap.VANILLA
             return newmap_for(d, "Family", d.header_fields, d.asks)
         return None

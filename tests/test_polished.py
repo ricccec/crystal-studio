@@ -252,7 +252,7 @@ def test_floor_shorthands_read_as_props() -> None:
     obstacles land in props; the nurse's `jumpstd pokecenternurse`, a command
     object too, stays a person — the guard that a command is not a prop by type.
     """
-    from crystal_studio.hacks.polished import events as pe
+    from crystal_studio_hacks.polished import events as pe
     src = (
         "Grove_MapScriptHeader:\n"
         "\tdef_scene_scripts\n\n\tdef_callbacks\n\n\tdef_warp_events\n\n"
@@ -398,8 +398,8 @@ def test_real_item_adders() -> None:
     print("\nthe polished item ball and hidden item round-trip on the real tree")
     import shutil
 
-    from crystal_studio.hacks.polished import events as pe
-    from crystal_studio.hacks.vanilla import actions as fa
+    from crystal_studio_hacks.polished import events as pe
+    from crystal_studio_hacks.vanilla import actions as fa
     from pret_toolkit.shared.edits import apply_edits
     ball, hidden = fa.POLISHED_ADDERS["object"]
 
@@ -491,7 +491,7 @@ def test_reader_sees_every_item_ball() -> None:
     # long and shorthand together. Equality catches a drop and an over-count
     # alike; the per-map tally localises either to the map it happened on. The
     # shorthand count is the bulk of the tree, so this is mostly a test that the
-    # parser's expansion (`hacks/polished/shorthand`) fires on every map.
+    # parser's expansion (`crystal_studio_hacks/polished/shorthand`) fires on every map.
     check("every item ball is surfaced, shorthand included",
           reader_total == longform_total + shorthand_total,
           f"reader {reader_total} vs source {longform_total} long "

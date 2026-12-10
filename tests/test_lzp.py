@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio.hacks.polished import lzp  # noqa: E402
+from crystal_studio_hacks.polished import lzp  # noqa: E402
 
 POLISHED = paths.find_checkout("polishedcrystal")
 

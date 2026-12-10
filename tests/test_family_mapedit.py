@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the family map-header editor — `e` on the Attributes tab of a
-vanilla or polished map (`hacks/vanilla/mapedit.py`, mounted through the seam).
+vanilla or polished map (`crystal_studio_hacks/vanilla/mapedit.py`, mounted through the seam).
 
 The family header is **split across two files** and its `map` arguments **fork
 between the two trees**, so the two failure modes this guards are (1) a splice
@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as m  # noqa: E402
-from crystal_studio.hacks.vanilla import mapedit  # noqa: E402
+from crystal_studio_hacks.vanilla import mapedit  # noqa: E402
 from crystal_studio_api import Ref  # noqa: E402
 
 TREES = {
@@ -206,7 +206,7 @@ def _args_of_text(text: str, macro: str, label: str) -> list[str]:
 def _drawable_map(hack) -> tuple[str, str]:
     """A map both files describe — most do; pick the first that `values` reads
     cleanly so the test is about the splice, not about a half-wired map."""
-    from crystal_studio.hacks.vanilla import newmap
+    from crystal_studio_hacks.vanilla import newmap
     dialect = hack.writes._newmap or newmap.VANILLA
     for label, const in hack.reads.maps().items():
         try:

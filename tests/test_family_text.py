@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for family rewording (hacks/vanilla/dialogue.py, hacks/vanilla/text.py).
+"""Tests for family rewording (crystal_studio_hacks/vanilla/dialogue.py and
+crystal_studio_hacks/vanilla/text.py).
 
 Three kinds of check.
 
@@ -32,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio.hacks.vanilla import box, dialogue, events, text  # noqa: E402
+from crystal_studio_hacks.vanilla import box, dialogue, events, text  # noqa: E402
 from crystal_studio_api import ActionError  # noqa: E402
 
 VANILLA = paths.find_checkout("pokecrystal")

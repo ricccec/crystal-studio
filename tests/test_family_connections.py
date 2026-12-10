@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the family connection editor — the "Add new…" connection on the
-Connections tab and `d` on a connection row (`hacks/vanilla/connections.py`,
+Connections tab and `d` on a connection row (`crystal_studio_hacks/vanilla/connections.py`,
 mounted through the seam for both vanilla and polished).
 
 A connection is the one family edit that is **two-sided and cross-map**: a pair
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as m  # noqa: E402
-from crystal_studio.hacks.vanilla import connections as c  # noqa: E402
+from crystal_studio_hacks.vanilla import connections as c  # noqa: E402
 from crystal_studio_api import Ref  # noqa: E402
 
 TREES = {

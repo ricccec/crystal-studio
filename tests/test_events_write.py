@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the family's `def_*` event writer (`hacks/vanilla/eventblock.py`).
+"""Tests for the family's `def_*` event writer (`crystal_studio_hacks/vanilla/eventblock.py`).
 
 The contract under test is the one the module states: the file is held
 verbatim and mutations splice single lines, so an unmodified block
@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio.hacks.vanilla import eventblock as eb  # noqa: E402
+from crystal_studio_hacks.vanilla import eventblock as eb  # noqa: E402
 
 FAILED = 0
 

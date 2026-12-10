@@ -25,8 +25,8 @@ crystal-studio = "crystal_studio:main"
 # `crystal_studio_api/mount._GROUP`. Editing this needs a reinstall to take
 # effect — entry points live in the dist metadata, not the source.
 [project.entry-points."crystal_studio.plugins"]
-vanilla  = "crystal_studio.hacks.vanilla.claim"
-polished = "crystal_studio.hacks.polished.claim"
+vanilla  = "crystal_studio_hacks.vanilla.claim"
+polished = "crystal_studio_hacks.polished.claim"
 
 [project.urls]
 Source = "https://github.com/ricccec/crystal-studio"

@@ -8,7 +8,7 @@ The *real-tree* ones lint a stock pokecrystal checkout and require it to come
 back clean: a shipping game has no overflow, so a finding there is the lint
 crying wolf.
 
-The third is the *gutter* (`hacks/vanilla/measures.py`), which asks the same
+The third is the *gutter* (`crystal_studio_hacks/vanilla/measures.py`), which asks the same
 widths at the other moment — under the reword box, while the line is still yours
 to shorten, rather than after it is written. It is checked here rather than
 somewhere of its own because the property worth having is that the two are one
@@ -33,10 +33,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as hackmount  # noqa: E402
 import crystal_studio_api as seam  # noqa: E402
-from crystal_studio.hacks.polished import lint as polished_lint  # noqa: E402
-from crystal_studio.hacks.polished import metrics as polished_metrics  # noqa: E402
-from crystal_studio.hacks.vanilla import box, lint, metrics  # noqa: E402
-from crystal_studio.hacks.vanilla.lint import dialogue, rules  # noqa: E402
+from crystal_studio_hacks.polished import lint as polished_lint  # noqa: E402
+from crystal_studio_hacks.polished import metrics as polished_metrics  # noqa: E402
+from crystal_studio_hacks.vanilla import box, lint, metrics  # noqa: E402
+from crystal_studio_hacks.vanilla.lint import dialogue, rules  # noqa: E402
 from crystal_studio_api import Severity  # noqa: E402
 from crystal_studio_api.suppressions import apply_suppressions  # noqa: E402
 
