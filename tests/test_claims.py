@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Tests for vanilla's claim: the first listed map must close with its own event block.
+"""Tests for the claims: the first listed map must hold its anchor in place.
 
 Vanilla claims a tree when the last top-level label of the first map file that
-`data/maps/maps.asm` lists is `<Label>_MapEvents`. The scratch trees here hold
-the two files `claims()` reads, copied from the pinned pokecrystal checkout; the
-checkout itself is never written.
+`data/maps/maps.asm` lists is `<Label>_MapEvents`; polished, when the first
+top-level label of that file is `<Label>_MapScriptHeader`. The scratch trees
+here hold the two files `claims()` reads, copied from the pinned pokecrystal or
+polishedcrystal checkout; the checkouts themselves are never written.
 
     python tests/test_claims.py
 """
@@ -21,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
-from crystal_studio_api.mount import NearMiss  # noqa: E402
+from crystal_studio_api.mount import Claims, NearMiss, find_claims  # noqa: E402
 from crystal_studio_api import Hack  # noqa: E402
 from crystal_studio_hacks.maplabels import top_level_labels  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
@@ -30,11 +31,13 @@ from crystal_studio_hacks.vanilla import claim as vanilla_claim  # noqa: E402
 
 class _Tally:
     failed: int = 0
+    known_gap: int = 0
 
 
 TALLY = _Tally()
 
 PINNED_VANILLA_MAP_COUNT = 388
+PINNED_POLISHED_MAP_COUNT = 607
 ANCHOR = "_MapEvents"
 HEADER_ANCHOR = "_MapScriptHeader"
 LABEL_AT_COLUMN_ZERO = re.compile(r"^\w+::?", re.MULTILINE)
@@ -46,11 +49,31 @@ def check(label: str, cond: bool, detail: str = "") -> None:
         TALLY.failed += 1
 
 
+def strict_expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
+    """An invariant we want and do not meet yet. Failing it is expected; holding
+    it is a failure of the suite, because the marker must then become a check()."""
+    if invariant_holds:
+        TALLY.failed += 1
+        print(f"  [FAIL] {label} — [XPASS] the gap is closed; promote this to check()"
+              f"{f' — {detail}' if detail else ''}")
+    else:
+        TALLY.known_gap += 1
+        print(f"  [XFAIL] {label} — known gap{f': {detail}' if detail else ''}")
+
+
 def _pinned_pokecrystal() -> Path:
     root: Path = paths.find_checkout("pokecrystal")
     if not (root / "data/maps/maps.asm").exists():
         raise SystemExit(f"FAIL no pokecrystal checkout at {root}: "
                          f"{paths.explain_missing_checkout('pokecrystal')}")
+    return root
+
+
+def _pinned_polishedcrystal() -> Path:
+    root: Path = paths.find_checkout("polishedcrystal")
+    if not (root / "data/maps/maps.asm").exists():
+        raise SystemExit(f"FAIL no polishedcrystal checkout at {root}: "
+                         f"{paths.explain_missing_checkout('polishedcrystal')}")
     return root
 
 
@@ -108,6 +131,18 @@ def _anchor_moved_to_middle(text: str, label: str) -> tuple[str, str]:
     middle = len(body) // 2
     body.insert(middle, anchor)
     return chunks[0] + "".join(body), _label_of(body[middle + 1])
+
+
+def _header_moved_to_middle(text: str, label: str) -> tuple[str, str]:
+    """The map text with the `_MapScriptHeader` chunk moved to the middle, and
+    the label that now precedes it."""
+    chunks: list[str] = _chunks(text)
+    body: list[str] = chunks[1:]
+    header_index = [_label_of(c) for c in body].index(f"{label}{HEADER_ANCHOR}")
+    header = body.pop(header_index)
+    middle = len(body) // 2
+    body.insert(middle, header)
+    return chunks[0] + "".join(body), _label_of(body[middle - 1])
 
 
 def _prism_shaped_tree(into: Path) -> Path:
@@ -236,6 +271,152 @@ def test_top_level_labels_reads_column_zero_labels_only() -> None:
                         f"got {top_level_labels('')}")
 
 
+def _polished_reason(root: Path) -> str:
+    answer: Hack | NearMiss = _polished_claims(root)
+    reason: str = _reason_of(answer)
+    return reason
+
+
+def _polished_scratch(pinned: Path, into: Path) -> tuple[Path, str]:
+    copied: tuple[Path, str] = _scratch_copy(pinned, into)
+    return copied
+
+
+def _map_text(root: Path, label: str) -> str:
+    text: str = (root / f"maps/{label}.asm").read_text(encoding="utf-8")
+    return text
+
+
+def _header_line_renamed(text: str, label: str, to: str) -> str:
+    renamed: str = re.sub(rf"^{label}{HEADER_ANCHOR}:", f"{to}:", text,
+                          count=1, flags=re.MULTILINE)
+    assert renamed != text, "the header line was not found to rename"
+    return renamed
+
+
+def test_polished_header_moved_into_the_middle_is_refused(pinned: Path) -> None:
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        copied: tuple[Path, str] = _polished_scratch(pinned, scratch)
+        root: Path = copied[0]
+        label: str = copied[1]
+        original: str = _map_text(root, label)
+        moved: tuple[str, str] = _header_moved_to_middle(original, label)
+        _write_map(root, label, moved[0])
+        answer: Hack | NearMiss = _polished_claims(root)
+        strict_expected_gap("P1. a header with labels before it is a near-miss",
+                            isinstance(answer, NearMiss),
+                            f"answered {type(answer).__name__}, label before the header: {moved[1]}")
+
+
+def test_polished_near_miss_names_the_case(pinned: Path) -> None:
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        copied: tuple[Path, str] = _polished_scratch(pinned, scratch)
+        root: Path = copied[0]
+        label: str = copied[1]
+        original: str = _map_text(root, label)
+
+        moved: tuple[str, str] = _header_moved_to_middle(original, label)
+        _write_map(root, label, moved[0])
+        want = (f"{label}{HEADER_ANCHOR}: is preceded by {moved[1]}:, "
+                f"so it does not open maps/{label}.asm")
+        reason: str = _polished_reason(root)
+        strict_expected_gap("P2a. the reason names the label that precedes the header",
+                            want in reason, f"reason: {reason!r}")
+
+        renamed: str = _header_line_renamed(original, label, f"{label}Renamed")
+        _write_map(root, label, renamed)
+        want = f"maps/{label}.asm has no {label}{HEADER_ANCHOR}: label"
+        reason = _polished_reason(root)
+        strict_expected_gap("P2b. the reason says the header label is missing",
+                            want in reason, f"reason: {reason!r}")
+
+        _write_map(root, label, "\tdb 0\n; no labels here\n")
+        want = f"maps/{label}.asm has no labels"
+        reason = _polished_reason(root)
+        strict_expected_gap("P2c. the reason says the file has no labels",
+                            want in reason, f"reason: {reason!r}")
+
+
+def test_pinned_polishedcrystal_is_claimed(pinned: Path) -> None:
+    answer: Hack | NearMiss = _polished_claims(pinned)
+    check("P3. the pinned polishedcrystal tree is claimed by polished",
+          isinstance(answer, Hack) and answer.name == "polished",
+          f"answered {answer!r}"[:200])
+
+
+def test_vanilla_does_not_claim_polishedcrystal(pinned: Path) -> None:
+    answer: Hack | NearMiss = _vanilla_claims(pinned)
+    check("P4. vanilla's claim on the pinned polishedcrystal tree is a near-miss",
+          isinstance(answer, NearMiss), f"answered {type(answer).__name__}")
+
+
+def test_prism_shaped_tree_is_not_claimed_by_polished() -> None:
+    suffix = "data/maps/maps.asm lists none to read"
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        tree: Path = _prism_shaped_tree(scratch / "prism_shaped")
+        reason: str = _polished_reason(tree)
+        check("P5a. a tree with no maps.asm is a near-miss saying none is listed",
+              reason.endswith(suffix), f"reason: {reason!r}")
+        empty: Path = scratch / "empty"
+        empty.mkdir()
+        reason = _polished_reason(empty)
+        check("P5b. an empty directory is the same near-miss",
+              reason.endswith(suffix), f"reason: {reason!r}")
+        claims: Claims = find_claims(tree)
+        claimed: list[str] = sorted(claims.claimed)
+        missed: list[str] = sorted(miss.hack for miss in claims.missed)
+        check("P5c. neither vanilla nor polished claims the Prism-shaped tree",
+              "vanilla" not in claimed and "polished" not in claimed,
+              f"claimed by {claimed}")
+        check("P5d. each of them answers with a near-miss",
+              "vanilla" in missed and "polished" in missed, f"near-misses from {missed}")
+
+
+def test_defs_before_the_header_are_fine(pinned: Path) -> None:
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        copied: tuple[Path, str] = _polished_scratch(pinned, scratch)
+        root: Path = copied[0]
+        label: str = copied[1]
+        text: str = _map_text(root, label)
+        _write_map(root, label, "DEF TOWNA_PRICE EQU 100\n\n" + text)
+        answer: Hack | NearMiss = _polished_claims(root)
+        check("P6. DEF lines before the header still claim",
+              isinstance(answer, Hack), f"answered {_reason_of(answer)!r}")
+
+
+def _first_label_differs(file: Path) -> bool:
+    text: str = file.read_text(encoding="utf-8")
+    labels: list[str] = top_level_labels(text)
+    return labels[:1] != [f"{file.stem}{HEADER_ANCHOR}"]
+
+
+def test_every_polishedcrystal_map_opens_with_its_header(pinned: Path) -> None:
+    files: list[Path] = sorted((pinned / "maps").glob("*.asm"))
+    check(f"P7a. the census sees {PINNED_POLISHED_MAP_COUNT} map files",
+          len(files) == PINNED_POLISHED_MAP_COUNT, f"saw {len(files)}")
+    wrong: list[str] = [f.stem for f in files if _first_label_differs(f)]
+    check("P7b. every map's first top-level label is its own header",
+          not wrong, f"{len(wrong)} differ: {wrong[:3]}")
+
+
+def test_another_maps_header_at_the_head_is_refused(pinned: Path) -> None:
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        copied: tuple[Path, str] = _polished_scratch(pinned, scratch)
+        root: Path = copied[0]
+        label: str = copied[1]
+        text: str = _map_text(root, label)
+        renamed: str = _header_line_renamed(text, label, f"Other{HEADER_ANCHOR}")
+        _write_map(root, label, renamed)
+        answer: Hack | NearMiss = _polished_claims(root)
+        check("P8. another map's header at the head is a near-miss",
+              isinstance(answer, NearMiss), f"answered {type(answer).__name__}")
+
+
 def main() -> int:
     pinned = _pinned_pokecrystal()
     test_anchor_moved_into_the_middle_is_refused(pinned)
@@ -247,7 +428,16 @@ def main() -> int:
     test_every_pokecrystal_map_ends_with_its_anchor(pinned)
     test_another_maps_anchor_at_the_tail_is_refused(pinned)
     test_top_level_labels_reads_column_zero_labels_only()
-    print(f"\n{TALLY.failed} failed")
+    polished: Path = _pinned_polishedcrystal()
+    test_polished_header_moved_into_the_middle_is_refused(polished)
+    test_polished_near_miss_names_the_case(polished)
+    test_pinned_polishedcrystal_is_claimed(polished)
+    test_vanilla_does_not_claim_polishedcrystal(polished)
+    test_prism_shaped_tree_is_not_claimed_by_polished()
+    test_defs_before_the_header_are_fine(polished)
+    test_every_polishedcrystal_map_opens_with_its_header(polished)
+    test_another_maps_header_at_the_head_is_refused(polished)
+    print(f"\n{TALLY.known_gap} expected failure(s), {TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
