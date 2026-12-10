@@ -2,7 +2,7 @@
 
 `claims()` asks polished's one question — does the first map file this checkout
 lists *open* with `<Label>_MapScriptHeader:` at the head? — using the same
-opinion-free read from `shared/mapindex` that vanilla uses, and knowing nothing
+opinion-free reads that vanilla uses, and knowing nothing
 of vanilla's tail anchor. What polished is *made of* is `build` below, and
 polished is a fork of vanilla, so most of what it is made of is vanilla's,
 imported there rather than reimplemented. That dependency is declared in the
@@ -20,6 +20,7 @@ from pathlib import Path
 from pret_toolkit.shared.mapindex import first_listed_map
 from crystal_studio_api import Hack
 from crystal_studio_api.mount import NearMiss
+from ..maplabels import top_level_labels
 
 #: Polished's own structural fact: its map files open with the event block,
 #: where vanilla closes with it. It recognises a tree by this anchor, and here
@@ -29,17 +30,35 @@ _ANCHOR = "_MapScriptHeader"
 
 def claims(root: Path) -> Hack | NearMiss:
     """Polished's tree, or a near-miss naming the head anchor it looked for.
-    A pokecrystal checkout whose first map opens with `_MapScriptHeader:` is
-    polished's; one that lists no map, or lists one that does not, is a
-    near-miss that names the anchor so the mount's refusal stays actionable."""
+    A pokecrystal checkout whose first map opens with `<Label>_MapScriptHeader:`,
+    that label being the first top-level label of the file, is polished's; one
+    that lists no map, or lists one that does not open so, is a near-miss that
+    says which case it is so the mount's refusal stays actionable."""
     src = first_listed_map(root)
-    if src is not None and f"{src[0]}{_ANCHOR}:" in src[1]:
+    if src is None:
+        return _near_miss("data/maps/maps.asm lists none to read")
+    label, text = src
+    labels: list[str] = top_level_labels(text)
+    if labels[:1] == [f"{label}{_ANCHOR}"]:
         return build(root)
-    where = (f"{src[0]} does not" if src is not None
-             else "data/maps/maps.asm lists none to read")
+    return _near_miss(_reason_not_at_head(label, labels))
+
+
+def _near_miss(where: str) -> NearMiss:
     return NearMiss("polished",
                     f"reads a map file that opens with {_ANCHOR}: at the head; "
                     f"{where}")
+
+
+def _reason_not_at_head(label: str, labels: list[str]) -> str:
+    anchor = f"{label}{_ANCHOR}"
+    if not labels:
+        return f"maps/{label}.asm has no labels"
+    if anchor not in labels:
+        return f"maps/{label}.asm has no {anchor}: label"
+    preceding: str = labels[labels.index(anchor) - 1]
+    return (f"{anchor}: is preceded by {preceding}:, "
+            f"so it does not open maps/{label}.asm")
 
 
 def build(root: Path) -> Hack:
