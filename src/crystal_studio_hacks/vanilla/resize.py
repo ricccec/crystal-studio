@@ -13,12 +13,11 @@ perfectly while being wrong:
   `("x", "y", …)` and warp/coord/bg all read `_at(a, 0), _at(a, 1)` the same
   way), so it is one pair of constants rather than a table.
 
-One dialect serves both trees, forked on two things the mount declares: the
-anchor a map file opens with, and **where a map's blocks are indexed** — the
-two trees do not spell the block label the same way (`<Label>_Blocks:` against
-`<Label>_BlockData:`) and do not organise `data/maps/blocks.asm` the same way,
-so each read adapter already owns a `blk` and the dialect is handed the right
-one rather than guessing from the anchor, which does not imply it.
+One dialect serves both trees, forked on two hooks: the anchor a map file
+opens with, and **where a map's blocks are indexed**. The two trees do not spell
+the block label the same way (`<Label>_Blocks:` against `<Label>_BlockData:`) and
+do not organise `data/maps/blocks.asm` the same way, so the index is its own
+hook rather than a guess from the anchor, which does not imply it.
 
 That fork is load-bearing in a second way. Both trees let several maps stack
 their labels on one `INCBIN`, and vanilla does it *constantly*: 436 labels
@@ -31,7 +30,6 @@ case rather than a guard on an edge.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 from crystal_studio_api import Action, ActionError, Field, Result
@@ -52,17 +50,20 @@ _X, _Y = 0, 1
 
 
 class FamilyResize:
-    """The family's answers, holding the two forks its tree declares."""
+    """The family's answers; a derived tree overrides the three hooks."""
 
     shape = SHAPE
 
-    def __init__(self, anchor: str = eb.TAIL_ANCHOR,
-                 blk_index: Callable[[Path], dict[str, str]] | None = None,
-                 map_folder: str = catalog.MAP_FOLDER) -> None:
-        self.anchor = anchor
-        self.map_folder = map_folder
-        #: `label -> the blocks file its INCBIN names`, this tree's own.
-        self.blk_index = blk_index or catalog.blk
+    @property
+    def event_anchor(self) -> str:
+        return eb.TAIL_ANCHOR
+
+    def locate_map_file(self, label: str) -> Path:
+        return Path(catalog.MAP_FOLDER) / f"{label}.asm"
+
+    def index_block_files(self, root: Path) -> dict[str, str]:
+        """`label -> the blocks file its INCBIN names`, this tree's own."""
+        return catalog.blk(root)
 
     def label_of(self, root: Path, const: str) -> str:
         label = catalog.labels_by_const(root).get(const)
@@ -72,7 +73,7 @@ class FamilyResize:
         return label
 
     def blk(self, root: Path, label: str) -> Path:
-        blocks = self.blk_index(root)
+        blocks = self.index_block_files(root)
         target = blocks.get(label)
         if target is None:
             raise EditError(
@@ -145,7 +146,7 @@ class FamilyResize:
 
     def _block(self, root: Path, label: str) -> eb.EventBlock:
         try:
-            return eb.parse_map(root / self.map_folder / f"{label}.asm", self.anchor)
+            return eb.parse_map(root / self.locate_map_file(label), self.event_anchor)
         except eb.UnparseableEvents as exc:
             raise EditError(str(exc)) from exc
 
@@ -161,7 +162,22 @@ def _int(args: list[str], i: int) -> int | None:
         return None
 
 
-VANILLA: FamilyResize = FamilyResize(eb.TAIL_ANCHOR, catalog.blk)
+VANILLA: FamilyResize = FamilyResize()
+
+
+def follow_writer(dialect: type[FamilyResize], map_folder: str,
+                  event_anchor: str) -> FamilyResize:
+    """`dialect`, answering with the map folder and event anchor of the writer
+    that hands it out."""
+    def locate_map_file(self: FamilyResize, label: str) -> Path:
+        return Path(map_folder) / f"{label}.asm"
+
+    def anchor(self: FamilyResize) -> str:
+        return event_anchor
+
+    stamped: type[FamilyResize] = type(dialect.__name__, (dialect,), {
+        "locate_map_file": locate_map_file, "event_anchor": property(anchor)})
+    return stamped()
 
 
 class ResizeMap(Action):

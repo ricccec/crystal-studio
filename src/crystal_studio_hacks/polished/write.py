@@ -6,15 +6,16 @@ dialects its read adapter's block index feeds.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import crystal_studio_api as contract
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.warpdel import BlindTable, WarpGrammar, WarpMacro
 from pret_toolkit.asmedit import regions
 from ..vanilla import write as vanilla_write
-from ..vanilla.catalog import MAP_FOLDER
 from ..vanilla.entry import Entry
 from ..vanilla.newmap import FamilyNewMap
-from ..vanilla.resize import FamilyResize
+from ..vanilla.resize import FamilyResize, follow_writer
 from ..vanilla.removal import WARPS
 from ..vanilla.shapes import ObjectShape
 from ..vanilla.write import CHOICES
@@ -53,11 +54,16 @@ POLISHED_CHOICES = {
 }
 
 
-def polished_resize(anchor: str = HEAD_ANCHOR,
-                    map_folder: str = MAP_FOLDER) -> FamilyResize:
-    """Polished's fork of the resize answers: the block index its own read
-    adapter keeps, over the anchor and folder it is handed."""
-    return FamilyResize(anchor, polished_read.block_files, map_folder)
+class PolishedResize(FamilyResize):
+    """Polished's resize answers: the head anchor and the block index its own
+    read adapter keeps."""
+
+    @property
+    def event_anchor(self) -> str:
+        return HEAD_ANCHOR
+
+    def index_block_files(self, root: Path) -> dict[str, str]:
+        return polished_read.block_files(root)
 
 
 class Writer(vanilla_write.Writer):
@@ -89,7 +95,7 @@ class Writer(vanilla_write.Writer):
 
     @property
     def resize_dialect(self) -> FamilyResize:
-        return polished_resize(self.event_anchor, self.map_folder)
+        return follow_writer(PolishedResize, self.map_folder, self.event_anchor)
 
     @property
     def newmap_dialect(self) -> FamilyNewMap:

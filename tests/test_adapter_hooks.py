@@ -116,27 +116,12 @@ COLUMNS_SHIFTED = 0
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
-
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -878,9 +863,9 @@ def test_resize_follows_overridden_hooks() -> None:
           f"{stock.failure} {len(stock.standing)} standing, {stock.moved} moved")
     offences: list[str] = find_resize_differences(
         reference, rooms, f"{RENAMED_FOLDER}/{LABEL}.asm")
-    expect_failure("a resize dialect that overrides locate_map_file and event_anchor "
-                   "shifts and lists standing from the file and anchor it names",
-                   offences)
+    check("a resize dialect that overrides locate_map_file and event_anchor "
+          "shifts and lists standing from the file and anchor it names",
+          not offences, ", ".join(offences))
 
 
 # -- the new-map dialect ----------------------------------------------------- #
@@ -925,14 +910,6 @@ def write_scratch_grid(root: Path, folder: str) -> None:
     (root / folder / f"{GRID_LABEL}{GRID_EXTENSION}").write_bytes(b"\x01")
 
 
-def construct_rooms_newmap() -> tuple[RoomsNewMap | None, str]:
-    construct: Callable[[], RoomsNewMap] = cast(Callable[[], RoomsNewMap], RoomsNewMap)
-    try:
-        return construct(), ""
-    except TypeError as failure:
-        return None, f"RoomsNewMap() needs arguments: {describe_failure(failure)}"
-
-
 def test_newmap_follows_overridden_hooks() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         stock_root: Path = Path(scratch) / "stock-tree"
@@ -941,14 +918,15 @@ def test_newmap_follows_overridden_hooks() -> None:
         write_scratch_grid(rooms_root, RENAMED_FOLDER)
         stock_offences: list[str] = find_newmap_offences(
             vanilla_newmap.VANILLA, STOCK_FOLDER, STOCK_BLOCK_SUFFIX, stock_root)
-        rooms, refusal = construct_rooms_newmap()
-        rooms_offences: list[str] = [refusal] if rooms is None else find_newmap_offences(
+        rooms: RoomsNewMap = RoomsNewMap()
+        rooms_offences: list[str] = find_newmap_offences(
             rooms, RENAMED_FOLDER, ROOMS_BLOCK_SUFFIX, rooms_root)
     check("the stock new-map dialect spells blk_name, script_entry and blocks_entry "
           "under maps/ and offers the grids found there", not stock_offences,
           ", ".join(stock_offences))
-    expect_failure("a new-map dialect that overrides map_folder and block_label_suffix "
-                   "spells its names and seeks its grids by them", rooms_offences)
+    check("a new-map dialect that overrides map_folder and block_label_suffix "
+          "spells its names and seeks its grids by them", not rooms_offences,
+          ", ".join(rooms_offences))
 
 
 # -- the dialects are built from nothing, and polished's are subclasses ------ #
@@ -985,11 +963,13 @@ def test_dialects_take_no_arguments_and_polished_subclasses_them() -> None:
     check("vanilla's mounted dialects are vanilla's dialects",
           isinstance(vanilla_dialects[0], vanilla_resize.FamilyResize)
           and isinstance(vanilla_dialects[1], vanilla_newmap.FamilyNewMap))
-    expect_failure("FamilyResize and FamilyNewMap are built from nothing",
-                   [*find_constructor_parameters(vanilla_resize.FamilyResize),
-                    *find_constructor_parameters(vanilla_newmap.FamilyNewMap)])
-    expect_failure("polished's resize and new-map dialects are instances of "
-                   "subclasses of vanilla's", find_instances_not_subclassed(polished_writer))
+    built_with: list[str] = [*find_constructor_parameters(vanilla_resize.FamilyResize),
+                             *find_constructor_parameters(vanilla_newmap.FamilyNewMap)]
+    check("FamilyResize and FamilyNewMap are built from nothing", not built_with,
+          ", ".join(built_with))
+    not_subclassed: list[str] = find_instances_not_subclassed(polished_writer)
+    check("polished's resize and new-map dialects are instances of "
+          "subclasses of vanilla's", not not_subclassed, ", ".join(not_subclassed))
 
 
 # -- the head anchor reaches the adders -------------------------------------- #
@@ -1085,8 +1065,6 @@ def main() -> int:
     test_adders_follow_an_overridden_event_anchor()
     test_the_tail_anchor_is_spelled_once()
     print()
-    if Tally.still_expected_to_fail:
-        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1

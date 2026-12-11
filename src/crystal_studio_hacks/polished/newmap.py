@@ -57,19 +57,42 @@ _POLISHED_TEMPLATE = """\
 """
 
 
-def _polished_blocks(root: Path, pins: dict[str, int]) -> Placement:
-    """`<Label>_BlockData` is not a convention invented here but the label the
-    read adapter already looks the blocks up by, so the section and the label
-    are one name, written once. Measured: 432 of the tree's 436 blockdata
-    sections are spelled exactly like a block label. The four that are not are
-    shared grids named for a *kind* of room rather than a map
-    (`KantoHouse1_BlockData`, `Special Map Blockdata`) — which a new map is
-    not, and which is why minting is safe to do by rule."""
-    return Placement(blob="blocks", kind=MINT, path=BLOCKS,
-                     convention="{label}_BlockData")
+class PolishedNewMap(FamilyNewMap):
+    """Polished's spellings of the family's new-map hooks."""
+
+    @property
+    def header_fields(self) -> tuple[Field, ...]:
+        return POLISHED_FIELDS
+
+    @property
+    def block_label_suffix(self) -> str:
+        return "_BlockData"
+
+    @property
+    def grid_extension(self) -> str:
+        return ".ablk"
+
+    @property
+    def incbin_suffix(self) -> str:
+        return ".lzp"
+
+    @property
+    def asks(self) -> tuple[str, ...]:
+        return ("script",)
+
+    def template(self, label: str) -> str:
+        return _POLISHED_TEMPLATE.format(label=label)
+
+    def place_blocks(self, root: Path, pins: dict[str, int]) -> Placement:
+        """`<Label>_BlockData` is not a convention invented here but the label the
+        read adapter already looks the blocks up by, so the section and the label
+        are one name, written once. Measured: 432 of the tree's 436 blockdata
+        sections are spelled exactly like a block label. The four that are not are
+        shared grids named for a *kind* of room rather than a map
+        (`KantoHouse1_BlockData`, `Special Map Blockdata`) — which a new map is
+        not, and which is why minting is safe to do by rule."""
+        return Placement(blob="blocks", kind=MINT, path=BLOCKS,
+                         convention="{label}_BlockData")
 
 
-POLISHED: FamilyNewMap = FamilyNewMap(
-    blocks_placement=_polished_blocks, blocks_kind=MINT,
-    header_fields=POLISHED_FIELDS, template=_POLISHED_TEMPLATE,
-    block_suffix="_BlockData", blk_ext=".ablk", incbin_ext=".lzp")
+POLISHED: FamilyNewMap = PolishedNewMap()

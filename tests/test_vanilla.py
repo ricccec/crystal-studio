@@ -1376,10 +1376,10 @@ def main() -> int:
                              PA.POLISHED_OBJECT)
 
     from crystal_studio_hacks.vanilla.resize import VANILLA
-    from crystal_studio_hacks.polished.write import polished_resize
+    from crystal_studio_hacks.polished.write import PolishedResize
     from crystal_studio_hacks.vanilla.resize import FamilyResize
     test_real_resize("pokecrystal", VANILLA)
-    polished_dialect: FamilyResize = polished_resize()
+    polished_dialect: FamilyResize = PolishedResize()
     test_real_resize("polishedcrystal", polished_dialect)
 
     from crystal_studio_hacks.vanilla import removal as VR

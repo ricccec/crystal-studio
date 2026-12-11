@@ -19,7 +19,7 @@ from pret_toolkit.shared.constants import ConstSet, read_set
 from pret_toolkit.asmedit import regions, trainerroster
 from pret_toolkit.asmedit.warpdel import WarpGrammar
 from . import newmap
-from .catalog import MAP_FOLDER, blk
+from .catalog import MAP_FOLDER
 from .entry import Entry
 from .eventblock import TAIL_ANCHOR, EventBlock, parse_map
 from .removal import WARPS, Remove, RemoveWarp, resolve, shown_coords
@@ -124,8 +124,8 @@ class Writer:
 
     @property
     def resize_dialect(self) -> FamilyResize:
-        from .resize import FamilyResize
-        return FamilyResize(self.event_anchor, blk, self.map_folder)
+        from .resize import FamilyResize, follow_writer
+        return follow_writer(FamilyResize, self.map_folder, self.event_anchor)
 
     @property
     def newmap_dialect(self) -> newmap.FamilyNewMap:

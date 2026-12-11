@@ -140,7 +140,7 @@ POLISHED_HEADER = dict(tileset="TILESET_JOHTO_HOUSE", environment="INDOOR",
                        palette="PALETTE_DAY")
 
 
-def test_add(src: Path, dialect, header: dict, name: str, tmp: Path,
+def test_add(src: Path, dialect: NM.FamilyNewMap, header: dict[str, str], name: str, tmp: Path,
              mints: bool) -> None:
     if not src.exists():
         print(f"\n== {name}: not checked out at {src}, skipped ==")
@@ -176,8 +176,9 @@ def test_add(src: Path, dialect, header: dict, name: str, tmp: Path,
 
     text = (root / "data/maps/blocks.asm").read_text()
     scripts = (root / "data/maps/scripts.asm").read_text()
+    suffix: str = dialect.block_label_suffix
     check("the blocks are indexed under a label this tree would look for",
-          f"{spec.label}{dialect._suffix}:" in text)
+          f"{spec.label}{suffix}:" in text)
     check("the script is INCLUDEd", f'INCLUDE "maps/{spec.label}.asm"' in scripts)
     check("the map's own asm was written",
           (root / f"maps/{spec.label}.asm").exists())

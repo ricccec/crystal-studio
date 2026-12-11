@@ -63,6 +63,7 @@ from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.mapnew import NewMap
 from pret_toolkit.asmedit.mapresize import MapShape
 from pret_toolkit.asmedit.placement import JOIN, Placement, banks, sections
+from .catalog import MAP_FOLDER
 from .resize import SHAPE
 
 #: Where each blob's entry is written, in both trees.
@@ -138,24 +139,37 @@ _VANILLA_TEMPLATE = """\
 
 
 class FamilyNewMap:
-    """One dialect, holding the differences its tree declares."""
+    """One dialect; a derived tree overrides the hooks its tree spells otherwise."""
 
     shape: MapShape = SHAPE
 
-    def __init__(self, *, blocks_placement, blocks_kind: str,
-                 header_fields: tuple[Field, ...], template: str,
-                 block_suffix: str, blk_ext: str, incbin_ext: str) -> None:
-        self._blocks = blocks_placement
-        self._blocks_kind = blocks_kind
-        self.header_fields = header_fields
-        self._template = template
-        self._suffix = block_suffix
-        #: The extension the author's grid carries in this tree. Public
-        #: because the form's file list has to offer the same one the writer
-        #: will name — a list that offered `.ablk.lzp` would offer the build's
-        #: output, which nobody draws in.
-        self.blk_ext = blk_ext
-        self._incbin = incbin_ext
+    @property
+    def map_folder(self) -> str:
+        return MAP_FOLDER
+
+    @property
+    def header_fields(self) -> tuple[Field, ...]:
+        return VANILLA_FIELDS
+
+    @property
+    def block_label_suffix(self) -> str:
+        return "_Blocks"
+
+    @property
+    def grid_extension(self) -> str:
+        """The author's grid, not the build's `.ablk.lzp` output."""
+        return ".blk"
+
+    @property
+    def incbin_suffix(self) -> str:
+        return ""
+
+    def template(self, label: str) -> str:
+        return _VANILLA_TEMPLATE.format(label=label)
+
+    def place_blocks(self, root: Path, pins: dict[str, int]) -> Placement:
+        return Placement(blob="blocks", kind=JOIN, path=BLOCKS,
+                         choices=sections(root, BLOCKS, pins))
 
     @property
     def header_args(self) -> tuple[str, ...]:
@@ -165,34 +179,28 @@ class FamilyNewMap:
 
     @property
     def asks(self) -> tuple[str, ...]:
-        """Which blobs have a placement question. Answerable without reading
-        the tree, because the *shape* of the answer is the dialect's and only
-        the list of choices is the checkout's — which is what lets the form's
-        fields be decided before a root is in hand."""
-        return ("script", "blocks") if self._blocks_kind == JOIN else ("script",)
+        """Which blobs have a placement question, answerable before a root is
+        in hand: the shape of the answer is the dialect's, the choices the
+        checkout's."""
+        return ("script", "blocks")
 
-    # -- placement ------------------------------------------------------------ #
     def placements(self, root: Path) -> tuple[Placement, ...]:
         pins = banks(root)
         return (Placement(blob="script", kind=JOIN, path=SCRIPTS,
                           choices=sections(root, SCRIPTS, pins)),
-                self._blocks(root, pins))
-
-    # -- spelling ------------------------------------------------------------- #
-    def template(self, label: str) -> str:
-        return self._template.format(label=label)
+                self.place_blocks(root, pins))
 
     def blk_name(self, label: str, src: Path) -> str:
         """Always this tree's own extension, never the source file's. A `.blk`
         dragged into a polished tree is still bytes the build must compress."""
-        return f"maps/{label}{self.blk_ext}"
+        return f"{self.map_folder}/{label}{self.grid_extension}"
 
     def blocks_entry(self, label: str, blk_rel: str) -> list[str]:
-        return [f"{label}{self._suffix}:",
-                f'\tINCBIN "{blk_rel}{self._incbin}"']
+        return [f"{label}{self.block_label_suffix}:",
+                f'\tINCBIN "{blk_rel}{self.incbin_suffix}"']
 
     def script_entry(self, label: str) -> list[str]:
-        return [f'INCLUDE "maps/{label}.asm"']
+        return [f'INCLUDE "{self.map_folder}/{label}.asm"']
 
     def header_line(self, spec: NewMap) -> str:
         args = ", ".join(self._arg(spec, name) for name in self.header_args)
@@ -214,15 +222,7 @@ class FamilyNewMap:
         return value
 
 
-def _vanilla_blocks(root: Path, pins: dict[str, int]) -> Placement:
-    return Placement(blob="blocks", kind=JOIN, path=BLOCKS,
-                     choices=sections(root, BLOCKS, pins))
-
-
-VANILLA = FamilyNewMap(blocks_placement=_vanilla_blocks, blocks_kind=JOIN,
-                       header_fields=VANILLA_FIELDS,
-                       template=_VANILLA_TEMPLATE,
-                       block_suffix="_Blocks", blk_ext=".blk", incbin_ext="")
+VANILLA: FamilyNewMap = FamilyNewMap()
 
 
 def offers(root: Path, dialect: FamilyNewMap, kind: str) -> list[str] | None:
@@ -244,11 +244,7 @@ def offers(root: Path, dialect: FamilyNewMap, kind: str) -> list[str] | None:
         return [str(i) for i in range(1, n + 1)]
     if kind == contract.BLOCKS:
         from pret_toolkit.asmedit.mapnew import grids
-        # `maps/`, not prism's `maps/blk/` — the family keeps its grids beside
-        # the map files. The suffix is this tree's own for the same reason
-        # `blk_name` uses it: polished draws `.ablk` and INCBINs the
-        # `.ablk.lzp` the build makes from it, and offering the compressed file
-        # would offer something no author ever edits.
-        return grids((root.parent / "polished-map", root / "maps", Path.cwd()),
-                     (dialect.blk_ext,))
+        # Beside the map files, not prism's `maps/blk/`: the family keeps its grids there.
+        return grids((root.parent / "polished-map", root / dialect.map_folder,
+                      Path.cwd()), (dialect.grid_extension,))
     return None
