@@ -1,0 +1,550 @@
+#!/usr/bin/env python3
+"""Tests for the studio's adapter choice: remember the answer, mount that adapter.
+
+A tree can be claimed by two adapters. Here the second one is a `--hack-path`
+adapter named `fork` that claims whatever vanilla claims and writes a line to a
+log beside itself each time it is asked; a variant of it declines with a
+near-miss. The tree is the two files vanilla's claim reads, copied from the
+pinned pokecrystal checkout into a scratch directory, and every preference is
+written there: the checkout itself is only read.
+
+A check marked expected is a behaviour the code does not have yet. It must fail
+on its own assertion; failing any other way (an import, a missing name, a
+TypeError) or holding already is a failure of the suite. `--runxfail` runs the
+expected ones as plain checks and prints each assertion message.
+
+    python tests/test_adapterchoice.py [--runxfail]
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib
+import inspect
+import json
+import os
+import shutil
+import sys
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+from typing import Any, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from pret_toolkit.shared import paths  # noqa: E402
+from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
+from crystal_studio_api import Hack  # noqa: E402
+from crystal_studio_api.mount import (AmbiguousTree, NearMiss, UnknownTree,  # noqa: E402
+                                      ask_adapter)
+from crystal_studio import Session  # noqa: E402
+
+CHOICE_MODULE = "crystal_studio.adapterchoice"
+SAVED_KEY = "adapter.name"
+UNRELATED_KEY = "build.target"
+FORK_NEAR_MISS_REASON = "wrong layout"
+RUN_EXPECTED_AS_PLAIN = "--runxfail" in sys.argv
+
+CLAIMING_FORK = '''\
+from dataclasses import replace
+from pathlib import Path
+
+from crystal_studio_hacks.vanilla.claim import claims as _vanilla_claims
+
+
+def claims(root):
+    with Path(__file__).with_name("asked.log").open("a") as log:
+        log.write("asked\\n")
+    return replace(_vanilla_claims(root), name="fork")
+'''
+
+DECLINING_FORK = f'''\
+from pathlib import Path
+
+from crystal_studio_api.mount import NearMiss
+
+
+def claims(root):
+    with Path(__file__).with_name("asked.log").open("a") as log:
+        log.write("asked\\n")
+    return NearMiss("fork", "{FORK_NEAR_MISS_REASON}")
+'''
+
+
+class _Tally:
+    failed: int = 0
+    expected: int = 0
+
+
+TALLY: _Tally = _Tally()
+
+
+def check(label: str, cond: bool, detail: str = "") -> None:
+    print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
+    if not cond:
+        TALLY.failed += 1
+
+
+def need(cond: bool, message: str) -> None:
+    if not cond:
+        raise AssertionError(message)
+
+
+def expected_failure(label: str, body: Callable[[], None]) -> None:
+    """Run `body`, which asserts with `need`. Failing on an assertion is the
+    expected state; holding is a failure of the suite, and so is any other
+    exception, because that test is broken, not red."""
+    try:
+        body()
+    except AssertionError as failure:
+        if RUN_EXPECTED_AS_PLAIN:
+            check(label, False, str(failure))
+            return
+        TALLY.expected += 1
+        print(f"  [XFAIL] {label} — {failure}")
+        return
+    except Exception as broken:
+        check(label, False, f"broke before its assertion: {type(broken).__name__}: {broken}")
+        return
+    check(label, False, "[XPASS] the behaviour is built; promote this to check()")
+
+
+@dataclass(frozen=True)
+class _World:
+    """A tree two adapters claim, and the two `--hack-path` files for `fork`."""
+    tree: Path
+    claiming: Path
+    declining: Path
+
+    def asked_count(self, fork_file: Path) -> int:
+        log: Path = fork_file.with_name("asked.log")
+        return len(log.read_text().splitlines()) if log.exists() else 0
+
+
+def _pinned_pokecrystal() -> Path:
+    root: Path = paths.find_checkout("pokecrystal")
+    if not (root / "data/maps/maps.asm").exists():
+        raise SystemExit(f"FAIL no pokecrystal checkout at {root}: "
+                         f"{paths.explain_missing_checkout('pokecrystal')}")
+    return root
+
+
+def _copy_claim_files(pinned: Path, into: Path) -> Path:
+    listed: tuple[str, str] | None = first_listed_map(pinned)
+    assert listed is not None, f"{pinned} lists no map"
+    label: str = listed[0]
+    (into / "data/maps").mkdir(parents=True)
+    (into / "maps").mkdir()
+    shutil.copy(pinned / "data/maps/maps.asm", into / "data/maps/maps.asm")
+    shutil.copy(pinned / f"maps/{label}.asm", into / f"maps/{label}.asm")
+    return into
+
+
+def _scratch_tree(scratch: Path) -> Path:
+    pinned: Path = _pinned_pokecrystal()
+    tree: Path = _copy_claim_files(pinned, scratch / "tree")
+    return tree
+
+
+def _write_fork(into: Path, source: str) -> Path:
+    claim: Path = into / "fork" / "claim.py"
+    claim.parent.mkdir(parents=True)
+    claim.write_text(source, encoding="utf-8")
+    return claim
+
+
+def _make_world(pinned: Path, scratch: Path) -> _World:
+    tree: Path = _copy_claim_files(pinned, scratch / "tree")
+    claiming: Path = _write_fork(scratch / "claiming", CLAIMING_FORK)
+    declining: Path = _write_fork(scratch / "declining", DECLINING_FORK)
+    return _World(tree, claiming, declining)
+
+
+def _scratch_world(scratch: Path) -> _World:
+    pinned: Path = _pinned_pokecrystal()
+    world: _World = _make_world(pinned, scratch)
+    return world
+
+
+def _make_prism_shaped_tree(into: Path) -> Path:
+    (into / "maps").mkdir(parents=True)
+    sample = "Sample_MapScriptHeader:\n\tdb 0\n\nSample_MapEvents:\n\tdb 0\n"
+    (into / "maps/Sample.asm").write_text(sample, encoding="utf-8")
+    return into
+
+
+def _write_prefs(root: Path, text: str) -> Path:
+    prefs_file: Path = root / ".devtools" / "studio.json"
+    prefs_file.parent.mkdir(exist_ok=True)
+    prefs_file.write_text(text, encoding="utf-8")
+    return prefs_file
+
+
+def _choice() -> ModuleType:
+    try:
+        return importlib.import_module(CHOICE_MODULE)
+    except ModuleNotFoundError as missing:
+        if missing.name != CHOICE_MODULE:
+            raise
+        raise AssertionError(f"{CHOICE_MODULE} is not built yet") from missing
+
+
+def _from_choice(name: str) -> object:
+    module: ModuleType = _choice()
+    return _name_in(module, name)
+
+
+def _name_in(module: ModuleType, name: str) -> object:
+    need(hasattr(module, name), f"{CHOICE_MODULE}.{name} is not built yet")
+    return getattr(module, name)
+
+
+def _call_saved_adapter(root: Path) -> str | None:
+    saved: Callable[[Path], str | None] = _from_choice("saved_adapter")  # type: ignore[assignment]
+    answer: str | None = saved(root)
+    return answer
+
+
+def _held_by(answer: object, kind: type) -> list[object]:
+    held: list[object] = []
+    for f in dataclasses.fields(answer):  # type: ignore[arg-type]
+        value: object = getattr(answer, f.name)
+        if isinstance(value, kind):
+            held.append(value)
+    return held
+
+
+def _near_misses_of(answer: object) -> list[NearMiss]:
+    found: list[NearMiss] = []
+    for f in dataclasses.fields(answer):  # type: ignore[arg-type]
+        value: object = getattr(answer, f.name)
+        if isinstance(value, (list, tuple)):
+            items: Sequence[object] = cast(Sequence[object], value)
+            found.extend(item for item in items if isinstance(item, NearMiss))
+    return found
+
+
+def _look_at_saved(root: Path, name: str, hack_path: Path | None) -> object:
+    look: Callable[[Path, str, Path | None], object] = _from_choice("look_at_saved")  # type: ignore[assignment]
+    answer: object = look(root, name, hack_path)
+    return answer
+
+
+def _look_around(root: Path, hack_path: Path | None) -> object:
+    look: Callable[[Path, Path | None], object] = _from_choice("look_around")  # type: ignore[assignment]
+    answer: object = look(root, hack_path)
+    return answer
+
+
+def _mount_chosen(root: Path, hack_path: Path | None, adapter: str | None) -> Hack:
+    mount: Callable[[Path, Path | None, str | None], Hack] = _from_choice("mount_chosen")  # type: ignore[assignment]
+    hack: Hack = mount(root, hack_path, adapter)
+    return hack
+
+
+def _opened_class() -> type:
+    opened: type = _from_choice("Opened")  # type: ignore[assignment]
+    return opened
+
+
+def _failed_class() -> type:
+    failed: type = _from_choice("SavedAdapterFailed")  # type: ignore[assignment]
+    return failed
+
+
+# -- saved_adapter ------------------------------------------------------------- #
+
+def _saved_is_none_without_a_file(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    answer: str | None = _call_saved_adapter(tree)
+    need(answer is None, f"a tree with no studio.json answered {answer!r}, not None")
+
+
+def _saved_is_none_for_a_corrupt_file(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    _write_prefs(tree, "{not json at all")
+    answer: str | None = _call_saved_adapter(tree)
+    need(answer is None, f"a corrupt studio.json answered {answer!r}, not None")
+
+
+def _saved_is_none_for_a_null_value(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    null_name: str = json.dumps({SAVED_KEY: None})
+    _write_prefs(tree, null_name)
+    answer: str | None = _call_saved_adapter(tree)
+    need(answer is None, f"a null saved name answered {answer!r}, not None")
+
+
+def _saved_is_none_for_an_empty_value(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    empty_name: str = json.dumps({SAVED_KEY: ""})
+    _write_prefs(tree, empty_name)
+    answer: str | None = _call_saved_adapter(tree)
+    need(answer is None, f"an empty saved name answered {answer!r}, not None")
+
+
+# -- remember_adapter ---------------------------------------------------------- #
+
+def _remember(root: Path, name: str) -> None:
+    remember: Callable[[Path, str], None] = _from_choice("remember_adapter")  # type: ignore[assignment]
+    remember(root, name)
+
+
+def _remembered_name_reads_back(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    _remember(tree, "polished")
+    answer: str | None = _call_saved_adapter(tree)
+    need(answer == "polished", f"remembered 'polished', read back {answer!r}")
+    stored: object = json.loads((tree / ".devtools/studio.json").read_text(encoding="utf-8"))
+    need(stored == {SAVED_KEY: "polished"},
+         f"studio.json holds {stored!r}, not the name under {SAVED_KEY!r}")
+
+
+def _remembering_keeps_other_keys(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    other: str = json.dumps({UNRELATED_KEY: "crystal"})
+    _write_prefs(tree, other)
+    _remember(tree, "vanilla")
+    stored: object = json.loads((tree / ".devtools/studio.json").read_text(encoding="utf-8"))
+    need(stored == {UNRELATED_KEY: "crystal", SAVED_KEY: "vanilla"},
+         f"studio.json holds {stored!r}; the other key must survive")
+
+
+def _remembering_in_a_read_only_directory_raises(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    devtools: Path = tree / ".devtools"
+    devtools.mkdir()
+    devtools.chmod(0o500)
+    try:
+        if os.access(devtools, os.W_OK):
+            raise SystemExit("FAIL cannot make .devtools read-only here (running as root?)")
+        raised: OSError | None = None
+        try:
+            _remember(tree, "vanilla")
+        except OSError as refused:
+            raised = refused
+        need(raised is not None, "remembering into a read-only .devtools raised nothing")
+    finally:
+        devtools.chmod(0o700)
+
+
+# -- look_at_saved ------------------------------------------------------------- #
+
+def _saved_adapter_opens_its_own_hack(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    opened: object = _look_at_saved(world.tree, "vanilla", world.claiming)
+    need(isinstance(opened, _opened_class()), f"asking vanilla answered {opened!r}")
+    hacks: list[object] = _held_by(opened, Hack)
+    need(len(hacks) == 1 and getattr(hacks[0], "name") == "vanilla",
+         f"the opened hack is {hacks!r}, not vanilla's")
+
+
+def _saved_adapter_from_the_hack_path_opens_its_own_hack(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    opened: object = _look_at_saved(world.tree, "fork", world.claiming)
+    need(isinstance(opened, _opened_class()), f"asking fork answered {opened!r}")
+    hacks: list[object] = _held_by(opened, Hack)
+    need(len(hacks) == 1 and getattr(hacks[0], "name") == "fork",
+         f"the opened hack is {hacks!r}, not fork's")
+
+
+def _saved_adapter_that_declines_reports_its_reason(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    failed: object = _look_at_saved(world.tree, "fork", world.declining)
+    need(isinstance(failed, _failed_class()), f"a declining fork answered {failed!r}")
+    reason: object = getattr(failed, "reason", None)
+    need(reason == FORK_NEAR_MISS_REASON,
+         f"the failure's reason is {reason!r}, not the adapter's {FORK_NEAR_MISS_REASON!r}")
+
+
+def _saved_adapter_not_installed_reports_the_mounts_reason(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    asked: Hack | NearMiss = ask_adapter(world.tree, "nope", world.claiming)
+    if not isinstance(asked, NearMiss):
+        raise AssertionError("the mount accepted an adapter named 'nope'")
+    failed: object = _look_at_saved(world.tree, "nope", world.claiming)
+    need(isinstance(failed, _failed_class()), f"an uninstalled name answered {failed!r}")
+    reason: object = getattr(failed, "reason", None)
+    need(reason == asked.reason, f"the reason is {reason!r}, not the mount's {asked.reason!r}")
+
+
+def _saved_adapter_is_the_only_one_asked(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    opened: object = _look_at_saved(world.tree, "vanilla", world.claiming)
+    need(isinstance(opened, _opened_class()), f"asking vanilla answered {opened!r}")
+    asked_after_vanilla: int = world.asked_count(world.claiming)
+    need(asked_after_vanilla == 0,
+         f"fork was asked {asked_after_vanilla} time(s) while the saved choice was vanilla")
+    _look_at_saved(world.tree, "fork", world.claiming)
+    asked_after_fork: int = world.asked_count(world.claiming)
+    need(asked_after_fork == 1,
+         f"fork was asked {asked_after_fork} time(s) when it was the saved choice, not once")
+
+
+# -- look_around --------------------------------------------------------------- #
+
+def _look_around_lists_both_claimants(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    answer: object = _look_around(world.tree, world.claiming)
+    claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
+    want: object = claimants(("fork", "vanilla"))
+    need(answer == want, f"answered {answer!r}, not {want!r}")
+
+
+def _look_around_lists_a_sole_claimant(scratch: Path) -> None:
+    pinned: Path = _pinned_pokecrystal()
+    answer: object = _look_around(pinned, None)
+    claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
+    want: object = claimants(("vanilla",))
+    need(answer == want, f"answered {answer!r}, not {want!r}")
+
+
+def _look_around_reports_every_near_miss_when_nothing_claims(scratch: Path) -> None:
+    tree: Path = _make_prism_shaped_tree(scratch / "prism_shaped")
+    try:
+        answer: object = _look_around(tree, None)
+    except UnknownTree as refused:
+        raise AssertionError(f"look_around raised {type(refused).__name__} on an unclaimed tree") from refused
+    nothing: type = _from_choice("NoClaimant")  # type: ignore[assignment]
+    need(isinstance(answer, nothing), f"answered {answer!r}, not a NoClaimant")
+    speakers: set[str] = {miss.hack for miss in _near_misses_of(answer)}
+    need({"vanilla", "polished"} <= speakers,
+         f"the near-misses come from {sorted(speakers)}; vanilla and polished are missing")
+
+
+# -- mount_chosen -------------------------------------------------------------- #
+
+def _no_choice_between_two_claimants_is_ambiguous(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    raised: AmbiguousTree | None = None
+    try:
+        _mount_chosen(world.tree, world.claiming, None)
+    except AmbiguousTree as ambiguous:
+        raised = ambiguous
+    need(raised is not None, "no adapter chosen, two claimants, and nothing was refused")
+
+
+def _chosen_name_mounts_that_adapter(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    hack: Hack = _mount_chosen(world.tree, world.claiming, "vanilla")
+    need(hack.name == "vanilla", f"chose vanilla and mounted {hack.name!r}")
+    forked: Hack = _mount_chosen(world.tree, world.claiming, "fork")
+    need(forked.name == "fork", f"chose fork and mounted {forked.name!r}")
+
+
+def _chosen_name_that_declines_raises_with_its_reason(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    raised: UnknownTree | None = None
+    try:
+        _mount_chosen(world.tree, world.declining, "fork")
+    except UnknownTree as refused:
+        raised = refused
+    need(raised is not None, "the chosen adapter declined and nothing was refused")
+    need(FORK_NEAR_MISS_REASON in str(raised),
+         f"the refusal says {str(raised)!r}, not the adapter's reason")
+
+
+# -- Session ------------------------------------------------------------------- #
+
+def _open_session(root: Path, hack_path: Path | None, adapter: str) -> Session:
+    parameters: Mapping[str, inspect.Parameter] = inspect.signature(Session).parameters
+    need("adapter" in parameters, "Session takes no adapter yet")
+    chosen: dict[str, Any] = {"adapter": adapter}
+    session: Session = Session(root, hack_path, **chosen)
+    return session
+
+
+def _session_opens_the_chosen_adapter(scratch: Path) -> None:
+    pinned: Path = _pinned_pokecrystal()
+    listed: tuple[str, str] | None = first_listed_map(pinned)
+    assert listed is not None
+    session: Session = _open_session(pinned, None, "vanilla")
+    labels: list[str] = [ref.label for ref in session.maps]
+    need(listed[0] in labels, f"the session's maps lack the first listed map {listed[0]!r}")
+
+
+def _session_mounts_the_hack_path_adapter_it_was_given(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    pinned: Path = _pinned_pokecrystal()
+    session: Session = _open_session(pinned, world.claiming, "fork")
+    need(session.hack.name == "fork", f"the session mounted {session.hack.name!r}")
+    asked: int = world.asked_count(world.claiming)
+    need(asked == 1, f"fork was asked {asked} time(s) while the session opened")
+
+
+def _session_reload_keeps_the_chosen_adapter(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    pinned: Path = _pinned_pokecrystal()
+    session: Session = _open_session(pinned, world.claiming, "fork")
+    try:
+        session.reload()
+    except UnknownTree as refused:
+        need(False, f"reload re-mounted without the choice: {type(refused).__name__}")
+    need(session.hack.name == "fork", f"after reload the session mounted {session.hack.name!r}")
+    asked: int = world.asked_count(world.claiming)
+    need(asked == 2, f"fork was asked {asked} time(s) over open and reload, not twice")
+
+
+def _session_without_an_adapter_still_refuses_two_claimants(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    raised: AmbiguousTree | None = None
+    try:
+        Session(world.tree, world.claiming)
+    except AmbiguousTree as ambiguous:
+        raised = ambiguous
+    check("9. a Session with no adapter on a two-claimant tree still raises AmbiguousTree",
+          raised is not None, "no error" if raised is None else "")
+
+
+EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
+    ("1a. no studio.json: no saved adapter", _saved_is_none_without_a_file),
+    ("1b. a corrupt studio.json: no saved adapter", _saved_is_none_for_a_corrupt_file),
+    ("1c. a null saved name: no saved adapter", _saved_is_none_for_a_null_value),
+    ("1d. an empty saved name: no saved adapter", _saved_is_none_for_an_empty_value),
+    ("2a. a remembered name reads back", _remembered_name_reads_back),
+    ("2b. remembering keeps the file's other keys", _remembering_keeps_other_keys),
+    ("2c. a read-only .devtools raises OSError", _remembering_in_a_read_only_directory_raises),
+    ("3a. a saved installed adapter opens its own hack", _saved_adapter_opens_its_own_hack),
+    ("3b. a saved --hack-path adapter opens its own hack",
+     _saved_adapter_from_the_hack_path_opens_its_own_hack),
+    ("4a. a saved adapter that declines reports its own reason",
+     _saved_adapter_that_declines_reports_its_reason),
+    ("4b. a saved name that is not installed reports the mount's reason",
+     _saved_adapter_not_installed_reports_the_mounts_reason),
+    ("5a. look_around on a two-claimant tree lists both, sorted",
+     _look_around_lists_both_claimants),
+    ("5b. look_around on the pinned pokecrystal tree lists vanilla alone",
+     _look_around_lists_a_sole_claimant),
+    ("5c. look_around on a Prism-shaped tree reports vanilla's and polished's near-misses",
+     _look_around_reports_every_near_miss_when_nothing_claims),
+    ("6. a saved choice asks only that adapter", _saved_adapter_is_the_only_one_asked),
+    ("7a. no choice between two claimants is ambiguous",
+     _no_choice_between_two_claimants_is_ambiguous),
+    ("7b. a chosen name mounts that adapter", _chosen_name_mounts_that_adapter),
+    ("7c. a chosen name that declines raises with its reason",
+     _chosen_name_that_declines_raises_with_its_reason),
+    ("8a. a Session given an adapter opens it and reads the first map",
+     _session_opens_the_chosen_adapter),
+    ("8b. a Session given a --hack-path adapter mounts that one alone",
+     _session_mounts_the_hack_path_adapter_it_was_given),
+    ("8c. reload keeps the chosen adapter", _session_reload_keeps_the_chosen_adapter),
+]
+
+
+def main() -> int:
+    for label, body in EXPECTED:
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch_dir: Path = Path(scratch)
+            expected_failure(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
+    with tempfile.TemporaryDirectory() as scratch:
+        scratch_dir = Path(scratch)
+        _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
+    print(f"\n{TALLY.expected} expected failure(s), {TALLY.failed} failed")
+    return 1 if TALLY.failed else 0
+
+
+if __name__ == "__main__":
+    exit_code: int = main()
+    sys.exit(exit_code)
