@@ -21,6 +21,10 @@ constant sets) are read-only properties a subclass overrides, and every write
 follows them. Each is asserted over scratch trees with a test-only subclass,
 and the derived hack's writer is a subclass of the base one.
 
+The family linter is asserted the same way: a context subclass that overrides
+the file list, the width reader or the place a map's file lives, over scratch
+trees that hold the pinned engine files.
+
 An expected failure is a check that still fails today: it prints its offenders,
 and turns into a failure of the suite the moment it has none, so that whoever
 makes it pass replaces it by a plain `check()`.
@@ -39,7 +43,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
@@ -56,6 +60,8 @@ import crystal_studio_api as contract  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
 from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
+from crystal_studio_hacks.polished import lint as polished_lint  # noqa: E402
+from crystal_studio_hacks.polished import metrics as polished_metrics  # noqa: E402
 from crystal_studio_hacks.polished import read as polished_read  # noqa: E402
 from crystal_studio_hacks.polished import write as polished_write  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as vanilla_actions  # noqa: E402
@@ -64,6 +70,8 @@ from crystal_studio_hacks.vanilla import resize as vanilla_resize  # noqa: E402
 from crystal_studio_hacks.vanilla import catalog, events, metrics  # noqa: E402
 from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
 from crystal_studio_hacks.vanilla import removal  # noqa: E402
+from crystal_studio_hacks.vanilla import lint as vanilla_lint  # noqa: E402
+from crystal_studio_hacks.vanilla.lint.context import FamilyLintContext  # noqa: E402
 from crystal_studio_hacks.vanilla.entry import Entry  # noqa: E402
 from crystal_studio_hacks.vanilla.shapes import ObjectShape  # noqa: E402
 from crystal_studio_hacks.vanilla import write as vanilla_write  # noqa: E402
@@ -113,15 +121,39 @@ GRID_LABEL = "Foo"
 ROWS_SHIFTED = 1
 COLUMNS_SHIFTED = 0
 
+# the family linter's hooks
+TOO_WIDE_LINE = "1234567890123456789"
+WIDENED_TOKEN = "H"
+WIDENED_TILES = 40
+MISSING_ENGINE_FILE = "constants/not-built-yet.asm"
+TEXT_WIDTH_CODE = "text-width"
+LINT_CONTEXT_PARAMETERS = ["root", "labels"]
+OTHER_CONST = "SOMEWHERE_ELSE"
+
 
 class Tally:
     failed = 0
+    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
+
+
+def expect_failure(label: str, offences: list[str]) -> None:
+    """A strict expected failure: red while `offences` is not empty, and a
+    failure of the suite the moment it is empty."""
+    if offences:
+        Tally.still_expected_to_fail += 1
+        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
+        for offence in offences:
+            print(f"            {offence}")
+        return
+    Tally.failed += 1
+    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
+          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -1043,6 +1075,172 @@ def test_the_tail_anchor_is_spelled_once() -> None:
           ", ".join(offences))
 
 
+# -- the family linter follows its hooks ------------------------------------ #
+
+class WidenedLintContext(FamilyLintContext):
+    """A linter whose width reader prints `WIDENED_TOKEN` as many tiles, so a
+    line the stock widths fit is one this reader overflows."""
+
+    def load_text_metrics(self) -> metrics.Metrics:
+        stock: metrics.Metrics = metrics.load(self.root)
+        widths: dict[str, int] = {**stock.width, WIDENED_TOKEN: WIDENED_TILES}
+        return replace(stock, width=widths)
+
+
+class MissingEngineLintContext(FamilyLintContext):
+    """A linter whose text engine names a file that is not on disk."""
+
+    @property
+    def engine_files(self) -> tuple[str, ...]:
+        return (MISSING_ENGINE_FILE,)
+
+
+class RoomsLintContext(FamilyLintContext):
+    """A linter of a tree whose map files live under another folder."""
+
+    def locate_map_file(self, label: str) -> Path:
+        return Path(RENAMED_FOLDER) / f"{label}.asm"
+
+
+def write_lint_map(root: Path, folder: str, line: str) -> None:
+    (root / folder).mkdir(exist_ok=True)
+    text: str = f'{LABEL}Text:\n\ttext "{line}"\n\tdone\n'
+    (root / folder / f"{LABEL}.asm").write_text(text)
+
+
+def write_lint_tree(pinned: Path, into: Path, folder: str, line: str) -> Path:
+    """The engine files the linter measures against, the catalog, and one map
+    file under `folder` holding one line of dialogue."""
+    shutil.copytree(pinned / "constants", into / "constants")
+    (into / "home").mkdir()
+    shutil.copy(pinned / "home/text.asm", into / "home/text.asm")
+    (into / "data/maps").mkdir(parents=True)
+    shutil.copy(pinned / ATTRIBUTES_FILE, into / ATTRIBUTES_FILE)
+    write_lint_map(into, folder, line)
+    return into
+
+
+def find_wrong_lint_signature() -> list[str]:
+    names: list[str] = list(inspect.signature(FamilyLintContext).parameters)
+    if names == LINT_CONTEXT_PARAMETERS:
+        return []
+    return [f"FamilyLintContext({', '.join(names)}) is not "
+            f"FamilyLintContext({', '.join(LINT_CONTEXT_PARAMETERS)})"]
+
+
+def build_lint_context(context_class: type[FamilyLintContext], root: Path) -> FamilyLintContext:
+    """Built from the root and the labels alone, as the hooks' tests assume."""
+    labels: dict[str, str] = {CONST: LABEL}
+    construct: Callable[..., FamilyLintContext] = cast(
+        Callable[..., FamilyLintContext], context_class)
+    return construct(root, labels)
+
+
+def test_lint_reads_the_widths_its_hook_returns() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, MEASURED_TEXT)
+        stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
+        stock_width: int | None = metrics.load(root).width.get(WIDENED_TOKEN)
+        offences: list[str] = find_wrong_lint_signature()
+        if not offences:
+            widened: FamilyLintContext = build_lint_context(WidenedLintContext, root)
+            found: list[contract.Diagnostic] = widened.lint()
+            if not [d for d in found if d.code == TEXT_WIDTH_CODE]:
+                offences.append(f"lint() of {MEASURED_TEXT!r} found {len(found)} finding(s) "
+                                f"with a reader that prints {WIDENED_TOKEN!r} as "
+                                f"{WIDENED_TILES} tiles: it read the tree's own widths")
+    check("the stock widths fit a short line and give it no findings",
+          not stock_found and stock_width is None,
+          f"{len(stock_found)} finding(s), {WIDENED_TOKEN!r} width {stock_width}")
+    expect_failure("a linter that overrides load_text_metrics measures with the "
+                   "widths it returns", offences)
+
+
+def test_lint_is_silent_when_its_engine_files_are_missing() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, TOO_WIDE_LINE)
+        stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
+        offences: list[str] = find_wrong_lint_signature()
+        if not offences:
+            missing: FamilyLintContext = build_lint_context(MissingEngineLintContext, root)
+            found: list[contract.Diagnostic] = missing.lint()
+            if found:
+                offences.append(f"lint() found {len(found)} finding(s) in a tree whose "
+                                f"overridden engine_files names {MISSING_ENGINE_FILE}, "
+                                f"which is not on disk")
+    check("the stock linter reports the overflow of a line one tile too wide",
+          [d.code for d in stock_found] == [TEXT_WIDTH_CODE],
+          ", ".join(d.code for d in stock_found))
+    expect_failure("a linter that overrides engine_files returns nothing while "
+                   "any file it names is unreadable", offences)
+
+
+def find_lint_flow_offences(context: FamilyLintContext, root: Path, folder: str) -> list[str]:
+    """Lint a too-wide line, ask who it concerns, fix it on disk and tell the
+    context which file changed; every step must name the file under `folder`."""
+    file_path: str = f"{folder}/{LABEL}.asm"
+    found: list[str] = []
+    expected: dict[str, Path] = {CONST: root / file_path}
+    if context.map_files != expected:
+        found.append(f"map_files is {context.map_files}, not {expected}")
+    diagnostics: list[contract.Diagnostic] = context.lint()
+    if [d.path for d in diagnostics] != [file_path]:
+        found.append(f"lint() findings sit in {[d.path for d in diagnostics]}, "
+                     f"not [{file_path!r}]")
+        return found
+    if not context.mentions(diagnostics[0], CONST):
+        found.append(f"mentions() denies the finding in {file_path} is about {CONST}")
+    if context.mentions(diagnostics[0], OTHER_CONST):
+        found.append(f"mentions() says the finding in {file_path} is about {OTHER_CONST}")
+    write_lint_map(root, folder, MEASURED_TEXT)
+    invalidate: Callable[[list[str]], None] = getattr(context, "invalidate")
+    invalidate([file_path])
+    stale: list[contract.Diagnostic] = context.lint()
+    if stale:
+        found.append(f"lint() still reports {len(stale)} finding(s) after "
+                     f"invalidate([{file_path!r}]) and a fix on disk")
+    return found
+
+
+def test_lint_follows_an_overridden_map_file_location() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        stock_root: Path = write_lint_tree(
+            pinned, Path(scratch) / "stock-tree", STOCK_FOLDER, TOO_WIDE_LINE)
+        rooms_root: Path = write_lint_tree(
+            pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER, TOO_WIDE_LINE)
+        stock_offences: list[str] = find_lint_flow_offences(
+            vanilla_lint.build(stock_root), stock_root, STOCK_FOLDER)
+        rooms_offences: list[str] = find_wrong_lint_signature()
+        if not rooms_offences:
+            rooms: FamilyLintContext = build_lint_context(RoomsLintContext, rooms_root)
+            rooms_offences = find_lint_flow_offences(rooms, rooms_root, RENAMED_FOLDER)
+    check("the stock linter finds, places, attributes and forgets a map's finding "
+          "under maps/", not stock_offences, ", ".join(stock_offences))
+    expect_failure("a linter that overrides locate_map_file reads, reports, attributes "
+                   "and invalidates a map's file where it says", rooms_offences)
+
+
+def test_polished_lint_is_a_subclass_of_the_family_linter() -> None:
+    pinned: Path = find_pinned_polishedcrystal()
+    polished: FamilyLintContext = polished_lint.build(pinned)
+    vanilla: FamilyLintContext = vanilla_lint.build(find_pinned_pokecrystal())
+    check("polished's linter is a family linter",
+          FamilyLintContext in type(polished).__mro__)
+    check("polished's linter measures with polished's own widths",
+          polished.metrics is polished_metrics.load(pinned))
+    check("vanilla's linter is a family linter",
+          FamilyLintContext in type(vanilla).__mro__)
+    offences: list[str] = []
+    if type(polished) is FamilyLintContext:
+        offences.append("polished's linter is a bare FamilyLintContext built with "
+                        "positional functions")
+    expect_failure("polished's linter is an instance of a subclass of the family "
+                   "linter, not the base itself", offences)
+
+
 def main() -> int:
     test_scan_reaches_the_base_package()
     test_base_does_not_import_polished()
@@ -1064,7 +1262,13 @@ def main() -> int:
     test_dialects_take_no_arguments_and_polished_subclasses_them()
     test_adders_follow_an_overridden_event_anchor()
     test_the_tail_anchor_is_spelled_once()
+    test_lint_reads_the_widths_its_hook_returns()
+    test_lint_is_silent_when_its_engine_files_are_missing()
+    test_lint_follows_an_overridden_map_file_location()
+    test_polished_lint_is_a_subclass_of_the_family_linter()
     print()
+    if Tally.still_expected_to_fail:
+        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1
