@@ -14,7 +14,7 @@ from . import adapterchoice
 from .adapterchoice import (Claimants, FirstAnswer, NoClaimant, Opened,
                             SavedAdapterFailed)
 from .app import Studio
-from .opening import OpeningApp
+from .opening import AskMode, OpeningApp
 
 _REFUSED_EXIT_CODE = 2
 _QUIT_EXIT_CODE = 1
@@ -61,33 +61,35 @@ def _refusal_naming(root: Path, nobody: NoClaimant) -> str:
 def open_until_done(
     root: Path,
     hack_path: Path | None,
-    ask_adapter_name: Callable[[Path, Path | None, FirstAnswer], str | None],
-    run_studio: Callable[[Path, Path | None, str], bool],
+    ask_adapter_name: Callable[[Path, Path | None, FirstAnswer | None, AskMode], str | None],
+    run_studio: Callable[[Path, Path | None, str], str | None],
 ) -> int:
-    """Open the tree, asking first when it cannot be decided. `run_studio` says
-    whether the user wants to choose the adapter again; the exit code is 0
-    once the studio ends, 1 when the user backs out, 2 on a refusal."""
+    """Open the tree, asking first when it cannot be decided. The studio ends
+    with `CHANGE_ADAPTER` when the user wants another adapter; then every adapter
+    is asked, and backing out of that keeps the adapter the studio had. The exit
+    code is 0 once the studio ends, 1 when the user backs out before it opens,
+    2 on a refusal."""
     decided: Open | Ask | Refuse = decide(root, hack_path)
-    while True:
-        if isinstance(decided, Refuse):
-            sys.stderr.write(f"crystal-studio: {decided.message}\n")
-            return _REFUSED_EXIT_CODE
-        name: str | None = (decided.name if isinstance(decided, Open)
-                            else ask_adapter_name(root, hack_path, decided.first_answer))
-        if name is None:
-            return _QUIT_EXIT_CODE
-        if not run_studio(root, hack_path, name):
-            return 0
-        decided = Ask(adapterchoice.look_around(root, hack_path))
+    if isinstance(decided, Refuse):
+        sys.stderr.write(f"crystal-studio: {decided.message}\n")
+        return _REFUSED_EXIT_CODE
+    name: str | None = (decided.name if isinstance(decided, Open)
+                        else ask_adapter_name(root, hack_path, decided.first_answer, "opening"))
+    if name is None:
+        return _QUIT_EXIT_CODE
+    while run_studio(root, hack_path, name) == adapterchoice.CHANGE_ADAPTER:
+        changed: str | None = ask_adapter_name(root, hack_path, None, "change")
+        name = name if changed is None else changed
+    return 0
 
 
-def _ask_in_terminal(root: Path, hack_path: Path | None, first_answer: FirstAnswer) -> str | None:
-    return OpeningApp(root, hack_path, first_answer).run()
+def _ask_in_terminal(root: Path, hack_path: Path | None, first_answer: FirstAnswer | None,
+                     mode: AskMode) -> str | None:
+    return OpeningApp(root, hack_path, first_answer, mode).run()
 
 
-def _run_studio(root: Path, hack_path: Path | None, adapter: str) -> bool:
-    Studio(root, hack_path, adapter=adapter).run()
-    return False
+def _run_studio(root: Path, hack_path: Path | None, adapter: str) -> str | None:
+    return Studio(root, hack_path, adapter=adapter).run()
 
 
 def main(argv: list[str] | None = None) -> int:
