@@ -55,27 +55,12 @@ CHANGED_BORDER = "$07"
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
-
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -278,8 +263,8 @@ def test_reader_follows_a_renamed_map_folder() -> None:
         check("the stock reader finds the scratch maps' files",
               all(stock.parses(const_of[label]) for label in SCRATCH_LABELS))
         offences: list[str] = find_disagreements(stock, rooms, const_of)
-        expect_failure("a reader that overrides map_folder reads, parses and finds texts "
-                       "under the folder it names", offences)
+        check("a reader that overrides map_folder reads, parses and finds texts "
+              "under the folder it names", not offences, ", ".join(offences))
 
 
 def read_hook_calls_of(reader: _Recording, ask: Callable[[], Any]) -> list[str]:
@@ -306,11 +291,14 @@ def test_every_question_reaches_its_hook() -> None:
     measure_missed: list[str] = find_unreached_hook(
         "load_text_metrics", measuring,
         lambda: measuring.measure(MEASURED_TEXT, SPEECH_BOX))
-    expect_failure("tables asks read_map_tables for the map's events", tables_missed)
-    expect_failure("maps asks read_attributes for the catalog", maps_missed)
-    expect_failure("attributes asks read_attributes for the map's border",
-                   attributes_missed)
-    expect_failure("measure asks load_text_metrics for the tree's metrics", measure_missed)
+    check("tables asks read_map_tables for the map's events",
+          not tables_missed, ", ".join(tables_missed))
+    check("maps asks read_attributes for the catalog",
+          not maps_missed, ", ".join(maps_missed))
+    check("attributes asks read_attributes for the map's border",
+          not attributes_missed, ", ".join(attributes_missed))
+    check("measure asks load_text_metrics for the tree's metrics",
+          not measure_missed, ", ".join(measure_missed))
 
 
 def test_polished_readers_derive_from_vanilla_readers() -> None:
@@ -320,16 +308,17 @@ def test_polished_readers_derive_from_vanilla_readers() -> None:
     measuring_offences: list[str] = [] if issubclass(
         polished_read.MeasuringReader, vanilla_read.MeasuringReader) else [
         "polished.read.MeasuringReader does not subclass vanilla's MeasuringReader"]
-    expect_failure("polished's Reader is a vanilla Reader", reader_offences)
-    expect_failure("polished's MeasuringReader is a vanilla MeasuringReader",
-                   measuring_offences)
+    check("polished's Reader is a vanilla Reader",
+          not reader_offences, ", ".join(reader_offences))
+    check("polished's MeasuringReader is a vanilla MeasuringReader",
+          not measuring_offences, ", ".join(measuring_offences))
 
 
 def test_polished_reader_copies_no_caller_method() -> None:
     copied: list[str] = [f"polished.read.Reader defines {name}"
                          for name in CALLER_METHODS if name in vars(polished_read.Reader)]
-    expect_failure("polished's Reader overrides hooks and `attributes`, "
-                   "and holds no copy of a caller method", copied)
+    check("polished's Reader overrides hooks and holds no copy of a caller method",
+          not copied, ", ".join(copied))
 
 
 def test_catalog_is_read_again_after_the_caches_clear() -> None:

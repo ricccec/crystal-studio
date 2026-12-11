@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Protocol
 
 import crystal_studio_api as contract
 
@@ -67,6 +68,25 @@ class _Style:
     phone: str
     palette: str
     fishgroup: str
+
+
+class MapStyle(Protocol):
+    """What a map's line in `maps.asm` says, as the reader's `attributes` asks it."""
+
+    @property
+    def tileset(self) -> str: ...
+    @property
+    def environment(self) -> str: ...
+    @property
+    def landmark(self) -> str: ...
+    @property
+    def music(self) -> str: ...
+    @property
+    def phone(self) -> str: ...
+    @property
+    def palette(self) -> str: ...
+    @property
+    def fishgroup(self) -> str: ...
 
 
 @lru_cache(maxsize=None)
@@ -179,7 +199,7 @@ def roof_table(root: Path) -> tuple[list[str], list[str], list[str]]:
 
 
 @lru_cache(maxsize=None)
-def _roof_pal(root: Path) -> list[RoofColors]:
+def roof_palettes(root: Path) -> list[RoofColors]:
     """One (morn/day ×2, nite ×2) tuple per map group, in file order —
     `roofs.pal` is indexed by *group*, unlike the tiles."""
     colors: list[str] = []
@@ -190,11 +210,6 @@ def _roof_pal(root: Path) -> list[RoofColors]:
                        for i in (0, 3) if len(vals) >= i + 3]
     return [(colors[i], colors[i + 1], colors[i + 2], colors[i + 3])
             for i in range(0, len(colors) - 3, 4)]
-
-
-def roof_colors(root: Path, group: int) -> RoofColors | None:
-    pals = _roof_pal(root)
-    return pals[group] if group < len(pals) else None
 
 
 def lines(path: Path) -> list[str]:

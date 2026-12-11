@@ -75,7 +75,9 @@ def build(root: Path) -> Hack:
     from . import lint, metrics, play
     from .read import MeasuringReader, Reader
     from .write import Writer
-    tiles = metrics.engine_is_readable(root, metrics.ENGINE_FILES)
-    return Hack("vanilla", (MeasuringReader if tiles else Reader)(root),
+    plain: Reader = Reader(root)
+    tiles: bool = metrics.engine_is_readable(root, plain.engine_files)
+    reader: Reader = MeasuringReader(root) if tiles else plain
+    return Hack("vanilla", reader,
                 ctx=lint.build(root), writes=Writer(root),
                 plays=play.Player(root), measures=tiles)

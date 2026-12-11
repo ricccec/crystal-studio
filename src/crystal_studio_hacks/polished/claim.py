@@ -70,7 +70,7 @@ def build(root: Path) -> Hack:
     same fixed-width path in both trees, which is what the count is of.
     """
     from .read import MeasuringReader, Reader
-    from . import lint, metrics, play
+    from . import lint, play
     from ..vanilla.metrics import engine_is_readable
     from ..vanilla.write import Writer
     from .actions import POLISHED_ADDERS, POLISHED_EDITORS
@@ -89,8 +89,10 @@ def build(root: Path) -> Hack:
     # mints a section per map for a new map's blocks where vanilla joins one of
     # three — so its new-map form asks one question fewer than vanilla's, over
     # a different list of header arguments.
-    tiles = engine_is_readable(root, metrics.ENGINE_FILES)
-    return Hack("polished", (MeasuringReader if tiles else Reader)(root),
+    plain: Reader = Reader(root)
+    tiles: bool = engine_is_readable(root, plain.engine_files)
+    reader: Reader = MeasuringReader(root) if tiles else plain
+    return Hack("polished", reader,
                 ctx=lint.build(root), measures=tiles,
                 plays=play.Player(root),
                 writes=Writer(root, _ANCHOR, POLISHED_WARPS,
