@@ -17,6 +17,9 @@ from crystal_studio_api.mount import (Claims, NearMiss, UnknownTree, ask_adapter
 
 from . import prefs
 
+CHANGE_ADAPTER = "change-adapter"
+"""What the studio ends with when the user asks to pick another adapter."""
+
 
 @dataclass(frozen=True)
 class Opened:

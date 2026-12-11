@@ -14,7 +14,7 @@ without knowing what they mean. A selected row hands back an opaque `Ref` that t
 file never looks inside. That rule is what keeps `person_event`'s argument order,
 and the `+4` its macro adds behind your back, on one side of one line.
 
-Four things are worth knowing about how it behaves.
+Three things are worth knowing about how it behaves.
 
 **The grid and the tables are one selection.** Put the cursor on an NPC — with the
 arrow keys or by clicking it — and the NPCs tab comes up with that NPC highlighted,
@@ -22,12 +22,6 @@ so the map is a way of *reaching* a row and not a picture beside it. It mirrors:
 walk down the warps table and the cursor walks the doors. Crossing bare ground
 changes nothing, because a cursor that reshuffled the tabs every time it passed
 over grass would be a cursor you could not think next to.
-
-**The repo is watched.** Every few seconds the studio checks whether the source has
-changed underneath it, and says so. This is not about a stale dropdown: the studio
-checks your sprite, your item and your trainer class against what it read at
-startup, so a repo that has moved is a repo we would validate a write against and
-get wrong. While it has moved, writing is refused — see `shared/world.py`, and `r`.
 
 **A map you have not made yet can still be on the grid.** The new-map form draws
 what you have described on the real grid, full size, and gets out of the way while
@@ -56,12 +50,13 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
-from textual.widgets import Footer, Header
+from textual.widgets import Footer
 
 from pret_toolkit.shared.coords import Tile
 from .flow import Flow
 from .grid import MapGrid
 from .maplist import MapList
+from .menubar import MenuBar, MenuHost
 from crystal_studio_api import Ref
 from .screens import Build, Form, Picker
 from .session import Draft, MapData, Session, SessionError, TextRef
@@ -70,7 +65,7 @@ from .tabs import MapTabs
 from .watch import WATCH_SECONDS, RepoWatch
 
 
-class Studio(Flow, RepoWatch):
+class Studio(Flow, RepoWatch, MenuHost):
     """The shell. `Flow` is the other half of it — see :mod:`.flow`: everything
     from agreeing to a preview to putting the map back on screen."""
 
@@ -96,6 +91,7 @@ class Studio(Flow, RepoWatch):
         Binding("r", "refresh", "Re-read"),
         Binding("L", "findings", "Findings"),
         Binding("H", "history", "History"),
+        Binding("f10", "open_menu", "Menu"),
         Binding("slash", "focus_filter", "Filter", show=False),
         Binding("plus", "zoom(1)", "Zoom in", show=False),
         Binding("minus", "zoom(-1)", "Zoom out", show=False),
@@ -141,7 +137,7 @@ class Studio(Flow, RepoWatch):
 
     # -- layout ---------------------------------------------------------------- #
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield MenuBar()
         with Horizontal(id="body"):
             yield MapList(id="sidebar")
             yield Centre()

@@ -25,7 +25,7 @@ from .status import Banner
 WATCH_SECONDS = 5.0
 
 
-class RepoWatch(App[None]):
+class RepoWatch(App[str | None]):
     """Sweeping the repo for changes, and gating every write on the answer."""
 
     session: Session
