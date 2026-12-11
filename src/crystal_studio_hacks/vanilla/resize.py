@@ -56,9 +56,11 @@ class FamilyResize:
 
     shape = SHAPE
 
-    def __init__(self, anchor: str = "_MapEvents",
-                 blk_index: Callable[[Path], dict[str, str]] | None = None) -> None:
+    def __init__(self, anchor: str = eb.TAIL_ANCHOR,
+                 blk_index: Callable[[Path], dict[str, str]] | None = None,
+                 map_folder: str = catalog.MAP_FOLDER) -> None:
         self.anchor = anchor
+        self.map_folder = map_folder
         #: `label -> the blocks file its INCBIN names`, this tree's own.
         self.blk_index = blk_index or catalog.blk
 
@@ -143,7 +145,7 @@ class FamilyResize:
 
     def _block(self, root: Path, label: str) -> eb.EventBlock:
         try:
-            return eb.parse_map(root / f"maps/{label}.asm", self.anchor)
+            return eb.parse_map(root / self.map_folder / f"{label}.asm", self.anchor)
         except eb.UnparseableEvents as exc:
             raise EditError(str(exc)) from exc
 
@@ -159,7 +161,7 @@ def _int(args: list[str], i: int) -> int | None:
         return None
 
 
-VANILLA = FamilyResize("_MapEvents", catalog.blk)
+VANILLA: FamilyResize = FamilyResize(eb.TAIL_ANCHOR, catalog.blk)
 
 
 class ResizeMap(Action):
@@ -219,7 +221,7 @@ class ResizeMap(Action):
         return Result(change.summary, change.changes, change.notes)
 
 
-def resize_for(dialect, tag: str) -> type[ResizeMap]:
+def resize_for(dialect: FamilyResize, tag: str) -> type[ResizeMap]:
     """This form, bound to one family tree's answers. The form itself is
     dialect-free — an edge, a mode and a count mean the same thing in every tree
     — so what forks is only what it resizes *through*."""

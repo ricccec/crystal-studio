@@ -38,10 +38,11 @@ import difflib
 
 from pathlib import Path
 
-from pret_toolkit.shared.constants import read_set
+from pret_toolkit.shared.constants import ConstSet, read_set
 from crystal_studio_api import Action, ActionError, Field, Result
 from pret_toolkit.asmedit.editvocab import Change, EditError, same
 from pret_toolkit.asmedit.macroline import find_macro_args, splice_macro_args
+from .newmap import FamilyNewMap
 
 #: The two files the header is split across — the same in both family trees.
 MAPS = "data/maps/maps.asm"
@@ -75,7 +76,8 @@ def values(root: Path, label: str, dialect) -> dict[str, str]:
     return out
 
 
-def edit_map(root: Path, label: str, dialect, set_of, new: dict[str, str]) -> Change:
+def edit_map(root: Path, label: str, dialect: FamilyNewMap,
+             set_of: dict[str, ConstSet], new: dict[str, str]) -> Change:
     """Rewrite this map's two header lines with the values the form came back with.
 
     Only the arguments that actually moved are written, and only constants that
@@ -192,7 +194,8 @@ class FamilyEditMap(Action):
         return Result(c.summary, c.changes, c.notes)
 
 
-def editmap_for(dialect, set_of: dict, tag: str) -> type[FamilyEditMap]:
+def editmap_for(dialect: FamilyNewMap, set_of: dict[str, ConstSet],
+                tag: str) -> type[FamilyEditMap]:
     """This form, bound to one tree.
 
     `dialect.header_fields` is the tree's own `map` macro, one field per argument

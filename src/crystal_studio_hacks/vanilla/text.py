@@ -44,6 +44,7 @@ from pret_toolkit.shared.edits import Edit
 from crystal_studio_api import Action, ActionError, Field, Result
 from . import box, dialogue
 from .box import Box
+from .catalog import MAP_FOLDER, labels_by_const
 from .dialogue import TERMINATOR, Block
 
 #: The macros a line you have just written may get, in the order they are tried —
@@ -149,7 +150,7 @@ def reword(root: Path, path: Path, at: int, prose: str) -> Edit:
         raise TextError(why)
 
     text = "\n".join(rewrite(source, block, prose, box.speech_box(root)))
-    return Edit(f"maps/{path.stem}.asm", text != original,
+    return Edit(path.relative_to(root).as_posix(), text != original,
                 f"{block.label}: reworded", text, base=original)
 
 
@@ -322,12 +323,12 @@ class EditText(Action):
 
     Reached by *picking one* — `t` on a map, or `e` on a row whose object says
     something. What arrives here is prose; the macros come back from the block
-    itself. `at` is not a field on the form: you pointed at the block, and a box
-    you could type in would aim your new words at a different one.
+    itself. `at` is not a field: typing it would aim your words at another block.
     """
 
     name = "reword"
     title = "Edit dialogue"
+    map_folder = MAP_FOLDER
     FIELDS = (
         Field("label", "Text block", kind="fixed"),
         Field("text", "What it says", kind="lines"),
@@ -341,7 +342,6 @@ class EditText(Action):
         return f"reword {self.text('label')}"
 
     def run(self, root: Path) -> Result:
-        from .catalog import labels_by_const
         label = labels_by_const(root).get(self.map)
         if label is None:
             raise ActionError(f"{self.map} is not a map in this tree.")
@@ -350,8 +350,8 @@ class EditText(Action):
                 "this form was opened without saying which block it is about — "
                 "pick the text again from the map.")
         try:
-            edit = reword(root, root / f"maps/{label}.asm", self.integer("at"),
-                          self.values.get("text", ""))
+            edit: Edit = reword(root, root / self.map_folder / f"{label}.asm",
+                               self.integer("at"), self.values.get("text", ""))
         except (TextError, OSError) as e:
             raise ActionError(str(e)) from e
         return Result(edit.detail, [edit] if edit.changed else [],

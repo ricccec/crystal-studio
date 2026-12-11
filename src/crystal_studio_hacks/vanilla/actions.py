@@ -53,6 +53,7 @@ from pathlib import Path
 from crystal_studio_api import FACINGS, MAPS, ActionError, Field, Result
 from pret_toolkit.asmedit import regions
 from . import eventblock as eb
+from .catalog import MAP_FOLDER
 from .entry import OBJECT_FIELDS
 from .entry import Entry as _Entry
 from .fruittree import AddFruittree
@@ -418,21 +419,20 @@ EDITORS: dict[str, type[_Edit]] = {
 
 
 def fork(anchor: str, shape: ObjectShape, tag: str, *,
-         layout: regions.Layout = VANILLA_LAYOUT,
+         layout: regions.Layout = VANILLA_LAYOUT, map_folder: str = MAP_FOLDER,
          extra: dict[str, tuple[type[_Entry], ...]] | None = None,
          ) -> tuple[dict[str, tuple[type[_Entry], ...]], dict[str, type[_Entry]]]:
-    """This dialect's actions: the same classes, stamped with its two forks.
+    """This dialect's actions: the same classes, stamped with its forks.
 
     Subclasses rather than arguments because the form builds an action as
     `cls(map_const, **values)` — there is no third argument to pass, and adding
     one would mean teaching a studio screen that some hacks have dialects.
-    Stamped once at import from what the mount declares, so the fork stays data
-    and no code branches on which tree it is looking at.
+    The stamp is data, so no code branches on which tree it is looking at.
     """
     def stamp(cls: type[_Entry]) -> type[_Entry]:
         return type(f"{tag}{cls.__name__}", (cls,),
                     {"anchor": anchor, "shape": shape, "layout": layout,
-                     "__doc__": cls.__doc__})
+                     "map_folder": map_folder, "__doc__": cls.__doc__})
     from .mapactions import FamilyConnect
     adders = {**ADDERS, **(extra or {})}
     stamped = {k: tuple(stamp(c) for c in v) for k, v in adders.items()}
@@ -448,10 +448,10 @@ def fork(anchor: str, shape: ObjectShape, tag: str, *,
 #: but each writes its own macro and `OBJECTTYPE_*`, so the dialect gets its own
 #: subclass here rather than a shared entry in :data:`ADDERS`. Keyed "trainer",
 #: the word the Trainers tab carries in `Tab.adds`.
-VANILLA_ADDERS, VANILLA_EDITORS = fork("_MapEvents", VANILLA_OBJECT, "Vanilla",
-                                       layout=VANILLA_LAYOUT,
-                                       extra={**VANILLA_ONLY,
-                                              "trainer": (Trainer,)})
+VANILLA_EXTRA: dict[str, tuple[type[_Entry], ...]] = {
+    **VANILLA_ONLY, "trainer": (Trainer,)}
+VANILLA_ADDERS, VANILLA_EDITORS = fork(eb.TAIL_ANCHOR, VANILLA_OBJECT, "Vanilla",
+                                       layout=VANILLA_LAYOUT, extra=VANILLA_EXTRA)
 
 
 #: Re-exported so a caller needing both the forms and the records they were

@@ -101,7 +101,6 @@ SCRATCH_TREE_PATH: re.Pattern[str] = re.compile(r"\S*/tmp[a-z0-9_]{8}/[^/\s']*/"
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -109,19 +108,6 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     if not cond:
         Tally.failed += 1
 
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -609,9 +595,10 @@ def test_writer_follows_a_renamed_map_folder() -> None:
     check("the stock writer edits the file under maps/ for each of the six "
           "operations on the scratch tree", not stock_offences,
           ", ".join(stock_offences))
-    expect_failure("a writer that overrides map_folder edits the file under the "
-                   "folder it names, for each of the six operations, and leaves "
-                   "maps/ absent", rooms_offences)
+    check("a writer that overrides map_folder edits the file under the "
+          "folder it names, for each of the six operations, and leaves "
+          "maps/ absent", not rooms_offences,
+          ", ".join(rooms_offences))
 
 
 # -- the event anchor ------------------------------------------------------- #
@@ -647,8 +634,9 @@ def test_writer_follows_an_overridden_event_anchor() -> None:
     offences: list[str] = [
         *find_differences("deletion of an object entry", reference_object, head_object),
         *find_differences("deletion of a warp", reference_warp, head_warp)]
-    expect_failure("a writer that overrides event_anchor edits a polished tree as "
-                   "polished's writer does", offences)
+    check("a writer that overrides event_anchor edits a polished tree as "
+          "polished's writer does", not offences,
+          ", ".join(offences))
 
 
 # -- the warp grammar and the constant sets --------------------------------- #
@@ -669,8 +657,9 @@ def test_writer_follows_an_overridden_warp_grammar() -> None:
     if not asked.failure.startswith("ActionError"):
         offences.append(f"the deletion {asked.failure or 'ran and edited ' + str(asked.paths)}"
                         f" instead of refusing with an ActionError")
-    expect_failure("a writer that overrides warp_grammar refuses what its grammar "
-                   "has no way to spell", offences)
+    check("a writer that overrides warp_grammar refuses what its grammar "
+          "has no way to spell", not offences,
+          ", ".join(offences))
 
 
 def find_unfollowed_sets(writer: vanilla_write.Writer, root: Path) -> list[str]:
@@ -705,8 +694,9 @@ def test_writer_follows_overridden_choice_sets() -> None:
     check("the stock writer offers the tree's items and knows no starters",
           bool(stock_items) and stock_starters == [],
           f"{len(stock_items)} items, starters {stock_starters}")
-    expect_failure("a writer that overrides choice_sets answers choices, warm and "
-                   "forget from its own sets", offences)
+    check("a writer that overrides choice_sets answers choices, warm and "
+          "forget from its own sets", not offences,
+          ", ".join(offences))
 
 
 # -- polished's writer ------------------------------------------------------ #
@@ -730,7 +720,8 @@ def test_polished_writer_derives_from_vanilla_writer() -> None:
         offences.append("polished.write has no Writer")
     elif not issubclass(derived, vanilla_write.Writer):
         offences.append("polished.write.Writer does not subclass vanilla's Writer")
-    expect_failure("polished's Writer is a vanilla Writer", offences)
+    check("polished's Writer is a vanilla Writer", not offences,
+          ", ".join(offences))
 
 
 def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
@@ -750,8 +741,9 @@ def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
     if derived is None or type(mounted) is not derived:
         offences.append(f"the mounted writer is a {type(mounted).__name__}, "
                         f"not polished.write.Writer")
-    expect_failure("claim.build mounts polished.write.Writer, built from the root "
-                   "alone", offences)
+    check("claim.build mounts polished.write.Writer, built from the root "
+          "alone", not offences,
+          ", ".join(offences))
 
 
 # -- the stamp is per instance ---------------------------------------------- #
@@ -777,8 +769,9 @@ def test_stamped_forms_do_not_leak_between_writers() -> None:
                               STOCK_FOLDER)]
     if shared != STOCK_FOLDER:
         offences.append(f"the stock adders now carry map_folder {shared!r}")
-    expect_failure("a writer that overrides map_folder and one that does not stay "
-                   "independent", offences)
+    check("a writer that overrides map_folder and one that does not stay "
+          "independent", not offences,
+          ", ".join(offences))
 
 
 # -- one default anchor ----------------------------------------------------- #
@@ -811,8 +804,9 @@ def test_the_tail_anchor_is_spelled_once() -> None:
           f"{BASE_PACKAGE}.eventblock" in scanned and f"{DERIVED_PACKAGE}.events" in scanned,
           f"{len(scanned)} modules")
     offences: list[str] = sites if len(sites) != 1 else []
-    expect_failure(f"{TAIL_ANCHOR!r} is spelled once in the hacks' code, outside "
-                   f"templates and docs", offences)
+    check(f"{TAIL_ANCHOR!r} is spelled once in the hacks' code, outside "
+          f"templates and docs", not offences,
+          ", ".join(offences))
 
 
 def main() -> int:
@@ -833,8 +827,6 @@ def main() -> int:
     test_stamped_forms_do_not_leak_between_writers()
     test_the_tail_anchor_is_spelled_once()
     print()
-    if Tally.still_expected_to_fail:
-        print(f"{Tally.still_expected_to_fail} expected failure(s) still red")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1

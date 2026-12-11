@@ -25,6 +25,7 @@ from crystal_studio_api import mount as hackmount  # noqa: E402
 import crystal_studio_api as contract  # noqa: E402
 from crystal_studio import tables  # noqa: E402
 from crystal_studio.session import Session  # noqa: E402
+from crystal_studio_hacks.vanilla.write import Writer  # noqa: E402
 
 FAILED = 0
 KNOWN_GAP = 0
@@ -202,8 +203,10 @@ def test_the_mount_tells_the_family_apart(root: Path) -> None:
           "fixture with no text engine in it",
           hack.ctx is not None and hack.writes is not None
           and hack.plays is not None and not hack.measures)
+    writer: object = hack.writes
+    assert isinstance(writer, Writer)
     check("the writer holds the head anchor",
-          hack.writes.anchor == "_MapScriptHeader")
+          writer.event_anchor == "_MapScriptHeader")
 
 
 def test_the_head_of_file_events(root: Path) -> None:

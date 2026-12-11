@@ -12,6 +12,7 @@ from ..vanilla.actions import fork
 from ..vanilla.entry import Entry as _Entry
 from ..vanilla.shapes import ObjectShape
 from ..vanilla.trainer import GenericTrainer
+from .events import HEAD_ANCHOR
 from .items import AddPolishedHiddenitem, AddPolishedItemball
 
 #: polished's twelve: the two hour bytes collapsed into one time-of-day arg,
@@ -42,7 +43,9 @@ POLISHED_ONLY: dict[str, tuple[type[_Entry], ...]] = {
     "object": (AddPolishedItemball, AddPolishedHiddenitem),
 }
 
-POLISHED_ADDERS, POLISHED_EDITORS = fork("_MapScriptHeader", POLISHED_OBJECT,
+POLISHED_EXTRA: dict[str, tuple[type[_Entry], ...]] = {
+    **POLISHED_ONLY, "trainer": (GenericTrainer,)}
+
+POLISHED_ADDERS, POLISHED_EDITORS = fork(HEAD_ANCHOR, POLISHED_OBJECT,
                                          "Polished", layout=POLISHED_LAYOUT,
-                                         extra={**POLISHED_ONLY,
-                                                "trainer": (GenericTrainer,)})
+                                         extra=POLISHED_EXTRA)

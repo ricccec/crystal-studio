@@ -23,13 +23,16 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as m  # noqa: E402
 from crystal_studio_hacks.vanilla import mapedit  # noqa: E402
+from pret_toolkit.asmedit.editvocab import Change  # noqa: E402
 from crystal_studio_api import Ref  # noqa: E402
+from crystal_studio_hacks.vanilla.write import Writer  # noqa: E402
 
 TREES = {
     "vanilla": paths.find_checkout("pokecrystal"),
@@ -37,6 +40,25 @@ TREES = {
 }
 
 _failures = 0
+
+
+def _writer_of(hack: Any) -> Writer:
+    writes: object = hack.writes
+    assert isinstance(writes, Writer)
+    return writes
+
+
+def _edit_map(hack: Any, tree: Any, label: Any, dialect: Any, new: Any) -> Change:
+    return mapedit.edit_map(tree, label, dialect, _writer_of(hack).choice_sets, new)
+
+
+def _changed(base: Any, field: Any, value: str) -> dict[str, str]:
+    return {**base, field.name: value}
+
+
+def _find_unknown(hack: Any, tree: Any, dialect: Any, was: Any, new: Any) -> list[str]:
+    find: Any = getattr(mapedit, "_unknown")
+    return find(tree, dialect, _writer_of(hack).choice_sets, was=was, new=new)
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -116,7 +138,7 @@ def test_tree(name: str, tree: Path) -> None:
     base = {k: values[k] for k in (*dialect.header_args, "border_block")}
 
     # -- round-trip identity: same values in, nothing written ---------------- #
-    change = mapedit.edit_map(tree, label, dialect, hack.writes.set_of, base)
+    change: Change = _edit_map(hack, tree, label, dialect, base)
     check("editing with the values it opened with writes nothing",
           change.changes == [], change.summary)
 
@@ -129,7 +151,7 @@ def test_tree(name: str, tree: Path) -> None:
         if alt is None:
             continue
         moved = {**base, field.name: alt}
-        change = mapedit.edit_map(tree, label, dialect, hack.writes.set_of, moved)
+        change: Change = _edit_map(hack, tree, label, dialect, moved)
 
         new_maps = _new_text(change, mapedit.MAPS)
         check(f"{field.name} -> {alt}: only maps.asm changes",
@@ -153,8 +175,8 @@ def test_tree(name: str, tree: Path) -> None:
 
     # -- the border block is the split: it lands in the *other* file --------- #
     alt_border = "$1" if base["border_block"] != "$1" else "$2"
-    change = mapedit.edit_map(tree, label, dialect, hack.writes.set_of,
-                              {**base, "border_block": alt_border})
+    change: Change = _edit_map(hack, tree, label, dialect,
+                               {**base, "border_block": alt_border})
     check("border block -> the change lands in attributes.asm, not maps.asm",
           _new_text(change, mapedit.ATTRS) is not None
           and _new_text(change, mapedit.MAPS) is None)
@@ -176,8 +198,8 @@ def _test_validation(name, hack, tree, label, dialect, base) -> None:
     if enum is not None:
         bogus = "TOTALLY_NOT_A_REAL_CONSTANT"
         try:
-            mapedit.edit_map(tree, label, dialect, hack.writes.set_of,
-                             {**base, enum.name: bogus})
+            bogus_values: dict[str, str] = _changed(base, enum, bogus)
+            _edit_map(hack, tree, label, dialect, bogus_values)
             check(f"a bogus {enum.name} is refused", False, "it wrote instead")
         except mapedit.EditError as exc:
             check(f"a bogus {enum.name} is refused, by name", bogus in str(exc),
@@ -189,8 +211,7 @@ def _test_validation(name, hack, tree, label, dialect, base) -> None:
     if enum is not None:
         forged = {**base, enum.name: "SOME_LEGACY_CONSTANT_WE_CANNOT_FIND"}
         # only validates changed fields, so leaving enum untouched must pass
-        problems = mapedit._unknown(tree, dialect, hack.writes.set_of,
-                                    was=forged, new=forged)
+        problems: list[str] = _find_unknown(hack, tree, dialect, forged, forged)
         check("an unknown constant left untouched is not refused",
               problems == [], str(problems))
 
@@ -206,8 +227,7 @@ def _args_of_text(text: str, macro: str, label: str) -> list[str]:
 def _drawable_map(hack) -> tuple[str, str]:
     """A map both files describe — most do; pick the first that `values` reads
     cleanly so the test is about the splice, not about a half-wired map."""
-    from crystal_studio_hacks.vanilla import newmap
-    dialect = hack.writes._newmap or newmap.VANILLA
+    dialect = _writer_of(hack).newmap_dialect
     for label, const in hack.reads.maps().items():
         try:
             mapedit.values(hack.reads.root, label, dialect)

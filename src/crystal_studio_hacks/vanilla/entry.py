@@ -17,6 +17,7 @@ import crystal_studio_api as contract
 from crystal_studio_api import (FLAGS, MOVEMENTS, PALETTES, SPRITES, Action,
                                ActionError, Field, Result)
 from . import eventblock as eb
+from .catalog import MAP_FOLDER, labels_by_const
 from .shapes import VANILLA_LAYOUT, VANILLA_OBJECT
 
 
@@ -61,7 +62,10 @@ class Entry(Action):
 
     #: `_MapEvents` for vanilla's tail block, `_MapScriptHeader` for polished's
     #: head. The same parameter `events.parse` takes, for the same reason.
-    anchor = "_MapEvents"
+    anchor = eb.TAIL_ANCHOR
+    #: The folder under the repo root that holds the map files, stamped like
+    #: the anchor so no form asks which tree it is.
+    map_folder = MAP_FOLDER
     shape = VANILLA_OBJECT
     #: Where in the file a *block* goes, for the adders that write one. The
     #: third fork, and the one with no visible symptom when it is wrong: the
@@ -82,11 +86,10 @@ class Entry(Action):
         comes from the catalog rather than from the form: you picked a map, and
         the file it lives in is the tree's business, not a string anybody
         typed."""
-        from .catalog import labels_by_const
         label = labels_by_const(root).get(self.map)
         if label is None:
             raise ActionError(f"{self.map} is not a map in this tree.")
-        return root / f"maps/{label}.asm", label
+        return root / self.map_folder / f"{label}.asm", label
 
     def _block(self, root: Path) -> tuple[eb.EventBlock, str]:
         """This map's event block, freshly parsed off disk."""

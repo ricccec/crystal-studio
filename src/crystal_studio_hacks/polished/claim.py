@@ -21,11 +21,7 @@ from pret_toolkit.shared.mapindex import first_listed_map
 from crystal_studio_api import Hack
 from crystal_studio_api.mount import NearMiss
 from ..maplabels import top_level_labels
-
-#: Polished's own structural fact: its map files open with the event block,
-#: where vanilla closes with it. It recognises a tree by this anchor, and here
-#: it is also the head the writer splices against.
-_ANCHOR = "_MapScriptHeader"
+from .events import HEAD_ANCHOR
 
 
 def claims(root: Path) -> Hack | NearMiss:
@@ -39,19 +35,19 @@ def claims(root: Path) -> Hack | NearMiss:
         return _near_miss("data/maps/maps.asm lists none to read")
     label, text = src
     labels: list[str] = top_level_labels(text)
-    if labels[:1] == [f"{label}{_ANCHOR}"]:
+    if labels[:1] == [f"{label}{HEAD_ANCHOR}"]:
         return build(root)
     return _near_miss(_reason_not_at_head(label, labels))
 
 
 def _near_miss(where: str) -> NearMiss:
     return NearMiss("polished",
-                    f"reads a map file that opens with {_ANCHOR}: at the head; "
+                    f"reads a map file that opens with {HEAD_ANCHOR}: at the head; "
                     f"{where}")
 
 
 def _reason_not_at_head(label: str, labels: list[str]) -> str:
-    anchor = f"{label}{_ANCHOR}"
+    anchor = f"{label}{HEAD_ANCHOR}"
     if not labels:
         return f"maps/{label}.asm has no labels"
     if anchor not in labels:
@@ -62,40 +58,28 @@ def _reason_not_at_head(label: str, labels: list[str]) -> str:
 
 
 def build(root: Path) -> Hack:
-    """The polished :class:`crystal_studio_api.Hack`: vanilla's `Writer`, six forks over.
+    """The polished :class:`crystal_studio_api.Hack`: vanilla's reader and writer,
+    derived.
 
     `measures` is asked of the tree exactly as vanilla asks it, over polished's
     own engine files — the n-gram table where vanilla reads `home/text.asm`. The
     menu VWF polished ships changes none of this: map dialogue draws through the
     same fixed-width path in both trees, which is what the count is of.
+
+    Every fork is measured by survey, never sniffed, and each lives as a hook of
+    the writer's derived class: polished opens a map file where vanilla closes
+    it, counts warps with a `digmod` vanilla has never heard of, writes its
+    overworld palettes through a macro that leaves their names out of the source,
+    spells an `object_event` in twelve arguments, and mints a section per map for
+    a new map's blocks where vanilla joins one of three.
     """
     from .read import MeasuringReader, Reader
     from . import lint, play
     from ..vanilla.metrics import engine_is_readable
-    from ..vanilla.write import Writer
-    from .actions import POLISHED_ADDERS, POLISHED_EDITORS
-    from .newmap import POLISHED as POLISHED_NEWMAP
-    from .write import POLISHED_CHOICES, POLISHED_WARPS, polished_resize
-    # The same writer vanilla mounts, holding the head anchor, the larger warp
-    # grammar, its own constant-set map, its own forms and its own resize and
-    # new-map answers — the fork relation is real, so the code states it,
-    # exactly as the polished read adapter imports vanilla's parsers. All six
-    # arguments are forks measured by survey, never sniffed: polished opens a
-    # map file where vanilla closes it, counts warps with a `digmod` vanilla
-    # has never heard of, writes its overworld palettes through a macro that
-    # leaves their names out of the source, spells an `object_event` in twelve
-    # arguments whose movement radius is the other way round, and indexes a
-    # map's blocks under `_BlockData:` where vanilla writes `_Blocks:`, and
-    # mints a section per map for a new map's blocks where vanilla joins one of
-    # three — so its new-map form asks one question fewer than vanilla's, over
-    # a different list of header arguments.
+    from .write import Writer
     plain: Reader = Reader(root)
     tiles: bool = engine_is_readable(root, plain.engine_files)
     reader: Reader = MeasuringReader(root) if tiles else plain
     return Hack("polished", reader,
                 ctx=lint.build(root), measures=tiles,
-                plays=play.Player(root),
-                writes=Writer(root, _ANCHOR, POLISHED_WARPS,
-                              POLISHED_CHOICES,
-                              (POLISHED_ADDERS, POLISHED_EDITORS),
-                              polished_resize(), POLISHED_NEWMAP))
+                plays=play.Player(root), writes=Writer(root))

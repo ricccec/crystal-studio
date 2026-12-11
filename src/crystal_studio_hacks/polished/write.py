@@ -1,5 +1,7 @@
-"""Polished's write-side forks of the family's writer: the larger warp grammar,
-its constant sets, and the resize dialect its read adapter's block index feeds.
+"""Polished's write adapter: the family's writer, answering each fork with
+polished's side: the head anchor, the larger warp grammar, its constant sets,
+its object shape and layout, its item adders, and the resize and new-map
+dialects its read adapter's block index feeds.
 """
 
 from __future__ import annotations
@@ -7,11 +9,19 @@ from __future__ import annotations
 import crystal_studio_api as contract
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.warpdel import BlindTable, WarpGrammar, WarpMacro
+from pret_toolkit.asmedit import regions
+from ..vanilla import write as vanilla_write
+from ..vanilla.catalog import MAP_FOLDER
+from ..vanilla.entry import Entry
+from ..vanilla.newmap import FamilyNewMap
 from ..vanilla.resize import FamilyResize
 from ..vanilla.removal import WARPS
+from ..vanilla.shapes import ObjectShape
 from ..vanilla.write import CHOICES
 from . import newmap
 from . import read as polished_read
+from .actions import POLISHED_EXTRA, POLISHED_LAYOUT, POLISHED_OBJECT
+from .events import HEAD_ANCHOR
 
 #: Polished's, which forks the macro set as it forks everything else: it adds
 #: `digmod` (Dig's exit, two uses), and it keeps hidden-grotto return warps in
@@ -43,7 +53,44 @@ POLISHED_CHOICES = {
 }
 
 
-def polished_resize() -> FamilyResize:
-    """Polished's fork of the resize answers: the head anchor, and the block
-    index its own read adapter keeps."""
-    return FamilyResize("_MapScriptHeader", polished_read.block_files)
+def polished_resize(anchor: str = HEAD_ANCHOR,
+                    map_folder: str = MAP_FOLDER) -> FamilyResize:
+    """Polished's fork of the resize answers: the block index its own read
+    adapter keeps, over the anchor and folder it is handed."""
+    return FamilyResize(anchor, polished_read.block_files, map_folder)
+
+
+class Writer(vanilla_write.Writer):
+    """The family's writer, with each fork answered by polished's side."""
+
+    @property
+    def event_anchor(self) -> str:
+        return HEAD_ANCHOR
+
+    @property
+    def warp_grammar(self) -> WarpGrammar:
+        return POLISHED_WARPS
+
+    @property
+    def choice_sets(self) -> dict[str, ConstSet]:
+        return POLISHED_CHOICES
+
+    @property
+    def object_shape(self) -> ObjectShape:
+        return POLISHED_OBJECT
+
+    @property
+    def block_layout(self) -> regions.Layout:
+        return POLISHED_LAYOUT
+
+    @property
+    def extra_adders(self) -> dict[str, tuple[type[Entry], ...]]:
+        return POLISHED_EXTRA
+
+    @property
+    def resize_dialect(self) -> FamilyResize:
+        return polished_resize(self.event_anchor, self.map_folder)
+
+    @property
+    def newmap_dialect(self) -> FamilyNewMap:
+        return newmap.POLISHED

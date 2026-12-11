@@ -11,7 +11,7 @@ at all — the dialogue-overflow rules, surfacing through the same Diagnostics
 channel prism uses; `plays` carries a stock-pokecrystal build-and-boot, and
 `measures` is now answered by the tree rather than declared false: a checkout with
 its text engine on disk can say how wide a line draws, and one without it cannot.
-Nothing is imported until vanilla claims the tree.
+Nothing but the anchor is imported until vanilla claims the tree.
 """
 
 from __future__ import annotations
@@ -22,9 +22,8 @@ from pret_toolkit.shared.mapindex import first_listed_map
 from crystal_studio_api import Hack
 from crystal_studio_api.mount import NearMiss
 from ..maplabels import top_level_labels
+from .eventblock import TAIL_ANCHOR
 
-#: Vanilla closes a map file with the event block: `<Label>_MapEvents:` last.
-_ANCHOR = "_MapEvents"
 
 
 def claims(root: Path) -> Hack | NearMiss:
@@ -38,19 +37,19 @@ def claims(root: Path) -> Hack | NearMiss:
         return _near_miss("data/maps/maps.asm lists none to read")
     label, text = src
     labels: list[str] = top_level_labels(text)
-    if labels[-1:] == [f"{label}{_ANCHOR}"]:
+    if labels[-1:] == [f"{label}{TAIL_ANCHOR}"]:
         return build(root)
     return _near_miss(_reason_not_at_tail(label, labels))
 
 
 def _near_miss(where: str) -> NearMiss:
     return NearMiss("vanilla",
-                    f"reads a map file that ends with {_ANCHOR}: at the tail; "
+                    f"reads a map file that ends with {TAIL_ANCHOR}: at the tail; "
                     f"{where}")
 
 
 def _reason_not_at_tail(label: str, labels: list[str]) -> str:
-    anchor = f"{label}{_ANCHOR}"
+    anchor = f"{label}{TAIL_ANCHOR}"
     if not labels:
         return f"maps/{label}.asm has no labels"
     if anchor not in labels:

@@ -29,11 +29,11 @@ from pathlib import Path
 from pret_toolkit.shared import coords
 from pret_toolkit.shared.coords import Tile
 import crystal_studio_api as contract
-from ..vanilla.events import (arg, first_words, macro_args, mark, parse, refs,
-                              yx)
+from ..vanilla.events import (MapSource, arg, first_words, macro_args, mark,
+                              parse, refs, yx)
 from .shorthand import SHORTHANDS
 
-ANCHOR = "_MapScriptHeader"
+HEAD_ANCHOR = "_MapScriptHeader"
 
 #: OBJECTTYPE_* -> the macro its script block declares a battle with.
 _TRAINER_MACROS = {"OBJECTTYPE_TRAINER": "trainer",
@@ -53,7 +53,7 @@ _FLOOR_STD = {"cuttree": "cuttree",
 
 def tables(path: Path) -> contract.MapTables:
     """One map's events, carved into the six lists the tabs draw."""
-    src = parse(path, anchor=ANCHOR, expand=SHORTHANDS)
+    src: MapSource = parse(path, anchor=HEAD_ANCHOR, expand=SHORTHANDS)
     marks: dict[Tile, str] = {}
     named = len(src.names) == len(src.object_events)
 
@@ -156,4 +156,4 @@ def tables(path: Path) -> contract.MapTables:
 def texts(path: Path) -> list[contract.TextRef]:
     """Every text block in one map, as prose. Like vanilla, one box — and, like
     vanilla, out of the one parse; only the anchor forks."""
-    return refs(parse(path, anchor=ANCHOR))
+    return refs(parse(path, anchor=HEAD_ANCHOR))

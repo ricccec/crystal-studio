@@ -30,7 +30,7 @@ from typing import Callable
 from pret_toolkit.shared import coords
 from pret_toolkit.shared.coords import Tile
 import crystal_studio_api as contract
-from . import dialogue
+from . import dialogue, eventblock
 
 _TOP_LABEL = re.compile(r"^(\w+):{1,2}")
 _LOCAL_LABEL = re.compile(r"^(\.\w+):{1,2}")
@@ -68,7 +68,7 @@ class MapSource:
 _EVENT_MACROS = ("warp_event", "coord_event", "bg_event", "object_event")
 
 
-def parse(path: Path, anchor: str = "_MapEvents",
+def parse(path: Path, anchor: str = eventblock.TAIL_ANCHOR,
           expand: dict[str, Callable[[list[str]], list[str]]] | None = None
           ) -> MapSource:
     """Read one map file whole. Raises :class:`contract.Unreadable` when the

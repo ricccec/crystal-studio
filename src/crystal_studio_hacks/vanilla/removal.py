@@ -15,7 +15,8 @@ import crystal_studio_api as contract
 from crystal_studio_api import Action, ActionError, Ref, Refused, Result
 from pret_toolkit.asmedit import warpdel
 from pret_toolkit.asmedit.warpdel import DeadDoor, WarpGrammar, WarpMacro
-from .eventblock import EventBlock, UnparseableEvents, parse_map
+from .catalog import MAP_FOLDER
+from .eventblock import TAIL_ANCHOR, EventBlock, UnparseableEvents, parse_map
 
 #: How the family spells a warp reference, for :mod:`...asmedit.warpdel`. The
 #: survey that produced this record is why this is a port and not a copy:
@@ -77,8 +78,8 @@ def shown_coords(args: list[str]) -> tuple[str, str]:
 
 
 def delete_warp(root: Path, label: str, map_const: str, index: int,
-                anchor: str = "_MapEvents",
-                grammar: WarpGrammar = WARPS) -> warpdel.Deletion:
+                anchor: str = TAIL_ANCHOR, grammar: WarpGrammar = WARPS,
+                map_folder: str = MAP_FOLDER) -> warpdel.Deletion:
     """Take warp #(index+1) out of `label`, and fix the whole repo behind it.
 
     The mirror of prism's :func:`..prism.write.delete_warp` over the family's
@@ -88,7 +89,8 @@ def delete_warp(root: Path, label: str, map_const: str, index: int,
     is a copy of the other; the rule they share lives in one place and each
     tree's spelling of it is a record.
     """
-    path = root / f"maps/{label}.asm"
+    own_rel: str = f"{map_folder}/{label}.asm"
+    path: Path = root / own_rel
     try:
         block = parse_map(path, anchor)
     except (UnparseableEvents, contract.Unreadable) as exc:
@@ -105,7 +107,7 @@ def delete_warp(root: Path, label: str, map_const: str, index: int,
     y, x = shown_coords(warps[index].args)
     block.remove_entry("warp", index)
     return warpdel.delete_warp(root, map_const, index, grammar,
-                               own_rel=f"maps/{label}.asm",
+                               own_rel=own_rel,
                                spliced=block.to_text(),
                                where=f"({y}, {x})" if y else "")
 
@@ -127,12 +129,14 @@ class RemoveWarp(Action):
     title = "Remove a warp"
 
     def __init__(self, label: str, map_const: str, anchor: str,
-                 grammar: WarpGrammar, **values: str) -> None:
+                 grammar: WarpGrammar, map_folder: str = MAP_FOLDER,
+                 **values: str) -> None:
         super().__init__(**values)
         self.label = label
         self.map = map_const
         self.anchor = anchor
         self.grammar = grammar
+        self.map_folder = map_folder
 
     def describe(self) -> str:
         return f"remove warp #{self.integer('index') + 1} from {self.map}"
@@ -140,7 +144,7 @@ class RemoveWarp(Action):
     def run(self, root: Path) -> Result:
         try:
             d = delete_warp(root, self.label, self.map, self.integer("index"),
-                            self.anchor, self.grammar)
+                            self.anchor, self.grammar, self.map_folder)
         except warpdel.WarpDelError as e:
             raise ActionError(str(e)) from e
         return Result(d.summary, d.changes, d.warnings)
@@ -161,10 +165,12 @@ class Remove(Action):
     name = "remove"
     title = "Remove an entry"
 
-    def __init__(self, label: str, anchor: str, **values: str) -> None:
+    def __init__(self, label: str, anchor: str, map_folder: str = MAP_FOLDER,
+                 **values: str) -> None:
         super().__init__(**values)
         self.label = label
         self.anchor = anchor
+        self.map_folder = map_folder
 
     def describe(self) -> str:
         what = self.text("name") or (
@@ -173,7 +179,8 @@ class Remove(Action):
         return f"remove {what} from {self.label}"
 
     def run(self, root: Path) -> Result:
-        block = parse_map(root / f"maps/{self.label}.asm", self.anchor)
+        path: Path = root / self.map_folder / f"{self.label}.asm"
+        block: EventBlock = parse_map(path, self.anchor)
         if name := self.text("name"):
             index = block.index_of(name)
             if index is None:

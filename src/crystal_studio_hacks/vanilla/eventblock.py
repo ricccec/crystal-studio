@@ -8,8 +8,7 @@ between the two writers are exactly the feasibility ledger's rows #1–#3:
 
 * **The lists self-count.** A ``def_*`` macro initialises a counter and every
   entry macro bumps it at assembly, so there is no ``db N`` byte to keep in
-  step and no way for the file to disagree with itself about how many entries
-  it has. Where prism's writer spends its care on the count byte
+  step. Where prism's writer spends its care on the count byte
   (`_set_count`, `fix_count`, the ``declared_count`` claim), this one simply
   has no counts — an entry line added is an entry counted.
 
@@ -26,9 +25,7 @@ between the two writers are exactly the feasibility ledger's rows #1–#3:
 * **The block's end of the file is a parameter.** Vanilla ends a map file
   with the event block; polished opens with it, scripts below. The splice
   never cares — a mutation touches recorded line numbers and nothing else —
-  but the *anchor* the parser demands is the family fork's one structural
-  difference, so it is the same ``anchor`` argument :func:`.events.parse`
-  takes.
+  but the parser demands an *anchor*, the same argument as :func:`.events.parse`.
 
 Round-trip contract
 -------------------
@@ -59,6 +56,8 @@ import crystal_studio_api as contract
 LIST_MACROS = {"warp": "warp_event", "coord": "coord_event",
                "bg": "bg_event", "object": "object_event"}
 LIST_ORDER = tuple(LIST_MACROS)
+
+TAIL_ANCHOR = "_MapEvents"
 
 _DEF_RE = re.compile(r"^\s*def_(warp|coord|bg|object)_events\b")
 _MACRO_RE = re.compile(r"^\s*(?P<macro>\w+)\s+(?P<args>.*?)\s*(?:;.*)?$")
@@ -256,18 +255,17 @@ def format_entry(macro: str, args: list[str]) -> str:
 # parsing                                                                     #
 # --------------------------------------------------------------------------- #
 
-def parse_map(path: Path, anchor: str = "_MapEvents") -> EventBlock:
-    """Parse the event block of a single ``maps/*.asm`` file. `anchor` is the
-    family's one structural fork — vanilla's ``_MapEvents`` tail, polished's
-    ``_MapScriptHeader`` head — same parameter, same reason as
-    :func:`.events.parse`."""
+def parse_map(path: Path, anchor: str = TAIL_ANCHOR) -> EventBlock:
+    """Parse the event block of one map file. `anchor` is the family's one
+    structural fork, the tail anchor or polished's head one — same parameter,
+    same reason as :func:`.events.parse`."""
     try:
         return parse_text(path.read_text(encoding="utf-8"), path, anchor)
     except FileNotFoundError as exc:
         raise contract.Unreadable(f"{path} does not exist.") from exc
 
 
-def parse_text(text: str, path: Path, anchor: str = "_MapEvents") -> EventBlock:
+def parse_text(text: str, path: Path, anchor: str = TAIL_ANCHOR) -> EventBlock:
     """The same, over text already in hand rather than text on disk.
 
     split("\\n") is exactly invertible by "\\n".join — splitlines() is not,
