@@ -14,5 +14,6 @@ from .confirm import Confirm
 from .forms import Form, Picker
 from .history import History
 from .lint import Findings
+from .opening import Notice, Question
 
-__all__ = ["Build", "Confirm", "Findings", "Form", "History", "Picker"]
+__all__ = ["Build", "Confirm", "Findings", "Form", "History", "Notice", "Picker", "Question"]

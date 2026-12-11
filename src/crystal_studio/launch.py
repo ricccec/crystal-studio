@@ -1,15 +1,93 @@
-"""The `crystal-studio` command line: pick the tree to open, refuse one no adapter claims."""
+"""The `crystal-studio` command line: decide how a tree opens, ask when it cannot be decided."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
-from crystal_studio_api import mount as hackmount
 from pret_toolkit.shared import paths
 
+from . import adapterchoice
+from .adapterchoice import (Claimants, FirstAnswer, NoClaimant, Opened,
+                            SavedAdapterFailed)
 from .app import Studio
+from .opening import OpeningApp
+
+_REFUSED_EXIT_CODE = 2
+_QUIT_EXIT_CODE = 1
+
+
+@dataclass(frozen=True)
+class Open:
+    """The tree opens with this adapter, no question asked."""
+    name: str
+
+
+@dataclass(frozen=True)
+class Ask:
+    """The user has to answer first; `first_answer` says what is known."""
+    first_answer: FirstAnswer
+
+
+@dataclass(frozen=True)
+class Refuse:
+    """No adapter claims the tree and none was chosen before."""
+    message: str
+
+
+def decide(root: Path, hack_path: Path | None) -> Open | Ask | Refuse:
+    """How `root` opens. Only an answer is ever saved, so a tree one adapter
+    claims opens without one."""
+    saved: str | None = adapterchoice.saved_adapter(root)
+    if saved is not None:
+        asked: Opened | SavedAdapterFailed = adapterchoice.look_at_saved(root, saved, hack_path)
+        return Open(saved) if isinstance(asked, Opened) else Ask(asked)
+    looked: Claimants | NoClaimant = adapterchoice.look_around(root, hack_path)
+    if isinstance(looked, NoClaimant):
+        return Refuse(_refusal_naming(root, looked))
+    if len(looked.names) == 1:
+        return Open(looked.names[0])
+    return Ask(looked)
+
+
+def _refusal_naming(root: Path, nobody: NoClaimant) -> str:
+    voices: list[str] = [f"{miss.hack}: {' '.join(miss.reason.split())}" for miss in nobody.near_misses]
+    return f"no adapter claims {root} ({'; '.join(voices)})"
+
+
+def open_until_done(
+    root: Path,
+    hack_path: Path | None,
+    ask_adapter_name: Callable[[Path, Path | None, FirstAnswer], str | None],
+    run_studio: Callable[[Path, Path | None, str], bool],
+) -> int:
+    """Open the tree, asking first when it cannot be decided. `run_studio` says
+    whether the user wants to choose the adapter again; the exit code is 0
+    once the studio ends, 1 when the user backs out, 2 on a refusal."""
+    decided: Open | Ask | Refuse = decide(root, hack_path)
+    while True:
+        if isinstance(decided, Refuse):
+            sys.stderr.write(f"crystal-studio: {decided.message}\n")
+            return _REFUSED_EXIT_CODE
+        name: str | None = (decided.name if isinstance(decided, Open)
+                            else ask_adapter_name(root, hack_path, decided.first_answer))
+        if name is None:
+            return _QUIT_EXIT_CODE
+        if not run_studio(root, hack_path, name):
+            return 0
+        decided = Ask(adapterchoice.look_around(root, hack_path))
+
+
+def _ask_in_terminal(root: Path, hack_path: Path | None, first_answer: FirstAnswer) -> str | None:
+    return OpeningApp(root, hack_path, first_answer).run()
+
+
+def _run_studio(root: Path, hack_path: Path | None, adapter: str) -> bool:
+    Studio(root, hack_path, adapter=adapter).run()
+    return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,14 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     try:
-        root = args.root or paths.find_repo_root()
-        # Mounted once here for the *error*: an unrecognisable tree should be
-        # refused on stderr, before a full-screen TUI has repainted the
-        # terminal. The session mounts its own, through the same override.
-        hackmount.mount(root, args.hack_path)
-    except (paths.RepoNotFound, hackmount.UnknownTree) as exc:
-        print(f"crystal-studio: {exc}", file=sys.stderr)
-        return 2
-
-    Studio(root, args.hack_path).run()
-    return 0
+        root: Path = args.root or paths.find_repo_root()
+    except paths.RepoNotFound as exc:
+        sys.stderr.write(f"crystal-studio: {exc}\n")
+        return _REFUSED_EXIT_CODE
+    return open_until_done(root, args.hack_path, _ask_in_terminal, _run_studio)

@@ -8,14 +8,9 @@ near-miss. The tree is the two files vanilla's claim reads, copied from the
 pinned pokecrystal checkout into a scratch directory, and every preference is
 written there: the checkout itself is only read.
 
-A check marked expected is a behaviour the code does not have yet. It must fail
-on its own assertion; failing any other way (an import, a missing name, a
-TypeError) or holding already is a failure of the suite. `--runxfail` runs the
-expected ones as plain checks and prints each assertion message.
-
 Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL.
 
-    python tests/test_adapterchoice.py [--runxfail]
+    python tests/test_adapterchoice.py
 """
 
 from __future__ import annotations
@@ -51,7 +46,6 @@ SAVED_KEY = "adapter.name"
 UNRELATED_KEY = "build.target"
 FORK_NEAR_MISS_REASON = "wrong layout"
 REFUSAL_EXIT_CODE = 2
-RUN_EXPECTED_AS_PLAIN = "--runxfail" in sys.argv
 
 CLAIMING_FORK = '''\
 from dataclasses import replace
@@ -81,7 +75,6 @@ def claims(root):
 
 class _Tally:
     failed: int = 0
-    expected: int = 0
 
 
 TALLY: _Tally = _Tally()
@@ -110,25 +103,6 @@ def run_check(label: str, body: Callable[[], None]) -> None:
         check(label, False, f"{type(broken).__name__}: {broken}")
         return
     check(label, True)
-
-
-def expected_failure(label: str, body: Callable[[], None]) -> None:
-    """Run `body`, which asserts with `need`. Failing on an assertion is the
-    expected state; holding is a failure of the suite, and so is any other
-    exception, because that test is broken, not red."""
-    try:
-        body()
-    except AssertionError as failure:
-        if RUN_EXPECTED_AS_PLAIN:
-            check(label, False, str(failure))
-            return
-        TALLY.expected += 1
-        print(f"  [XFAIL] {label} — {failure}")
-        return
-    except Exception as broken:
-        check(label, False, f"broke before its assertion: {type(broken).__name__}: {broken}")
-        return
-    check(label, False, "[XPASS] the behaviour is built; promote this to check()")
 
 
 @dataclass(frozen=True)
@@ -611,6 +585,60 @@ def _decide_does_not_ask_again_after_an_answer_is_saved(scratch: Path) -> None:
     need(asked == 0, f"fork was asked {asked} time(s) although vanilla was saved")
 
 
+# -- opening until the user is done ---------------------------------------------- #
+
+class _Script:
+    """What the two injected steps were asked, and what they answer."""
+
+    def __init__(self, names: list[str | None], wants_again: list[bool]) -> None:
+        self.names: list[str | None] = names
+        self.wants_again: list[bool] = wants_again
+        self.asked_with: list[object] = []
+        self.studios: list[str] = []
+
+    def ask_adapter_name(self, root: Path, hack_path: Path | None, first_answer: object) -> str | None:
+        self.asked_with.append(first_answer)
+        return self.names.pop(0)
+
+    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> bool:
+        self.studios.append(name)
+        return self.wants_again.pop(0)
+
+
+def _open_until_done(root: Path, hack_path: Path | None, script: _Script) -> int:
+    run: Callable[..., int] = _from_launch("open_until_done")  # type: ignore[assignment]
+    code: int = run(root, hack_path, script.ask_adapter_name, script.run_studio)
+    return code
+
+
+def _a_tree_that_opens_runs_the_studio_once_without_asking(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    script: _Script = _Script([], [False])
+    code: int = _open_until_done(tree, None, script)
+    need(code == 0, f"exit code {code}, not 0")
+    need(script.studios == ["vanilla"], f"the studio ran with {script.studios!r}")
+    need(not script.asked_with, f"the user was asked {script.asked_with!r}")
+
+
+def _backing_out_of_the_question_exits_one_without_a_studio(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    script: _Script = _Script([None], [])
+    code: int = _open_until_done(world.tree, world.claiming, script)
+    need(code == 1, f"exit code {code}, not 1")
+    need(not script.studios, f"the studio ran with {script.studios!r}")
+
+
+def _choosing_again_asks_with_every_claimant_and_runs_the_new_choice(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    script: _Script = _Script(["fork", "vanilla"], [True, False])
+    code: int = _open_until_done(world.tree, world.claiming, script)
+    claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
+    both: object = claimants(("fork", "vanilla"))
+    need(code == 0, f"exit code {code}, not 0")
+    need(script.studios == ["fork", "vanilla"], f"the studio ran with {script.studios!r}")
+    need(script.asked_with == [both, both], f"the user was asked with {script.asked_with!r}")
+
+
 # -- the command line still refuses a tree nobody claims ------------------------ #
 
 def _run_main(argv: list[str]) -> tuple[int, str]:
@@ -692,9 +720,6 @@ CHECKS: list[tuple[str, Callable[[Path], None]]] = [
      _main_refuses_a_prism_shaped_tree),
     ("11c. main refuses when no repo root is found with one stderr line and exit 2",
      _main_refuses_when_no_repo_is_found),
-]
-
-EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
     ("10a. a tree one adapter claims, nothing saved: open that adapter",
      _decides_a_tree_one_adapter_claims_opens_it),
     ("10b. a saved choice that still claims the tree: open it",
@@ -707,6 +732,12 @@ EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
      _decides_a_tree_nobody_claims_refuses_naming_it),
     ("10f. one claimant opens and saves nothing",
      _decides_one_claimant_opens_and_saves_nothing),
+    ("12a. a tree that opens runs the studio once and asks nothing",
+     _a_tree_that_opens_runs_the_studio_once_without_asking),
+    ("12b. backing out of the question exits 1 and runs no studio",
+     _backing_out_of_the_question_exits_one_without_a_studio),
+    ("12c. choosing again asks with every claimant and runs the new choice",
+     _choosing_again_asks_with_every_claimant_and_runs_the_new_choice),
     ("18. an answer saved with remember_adapter is not asked again",
      _decide_does_not_ask_again_after_an_answer_is_saved),
 ]
@@ -717,14 +748,10 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             scratch_dir: Path = Path(scratch)
             run_check(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
-    for label, body in EXPECTED:
-        with tempfile.TemporaryDirectory() as scratch:
-            scratch_dir = Path(scratch)
-            expected_failure(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
     with tempfile.TemporaryDirectory() as scratch:
         scratch_dir = Path(scratch)
         _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
-    print(f"\n{TALLY.expected} expected failure(s), {TALLY.failed} failed")
+    print(f"\n{TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 

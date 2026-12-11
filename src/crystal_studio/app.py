@@ -107,9 +107,9 @@ class Studio(Flow, App):
         Binding("q", "quit", "Quit", show=False),
     ]
 
-    def __init__(self, root: Path, hack_path: Path | None = None) -> None:
+    def __init__(self, root: Path, hack_path: Path | None = None, adapter: str | None = None) -> None:
         super().__init__()
-        self.session = Session(root, hack_path)
+        self.session = Session(root, hack_path, adapter=adapter)
         #: The map the user last asked for. A slower load that lands after it has
         #: moved on is dropped — otherwise arrowing down the list leaves you looking
         #: at whichever map happened to finish last.

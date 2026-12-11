@@ -43,6 +43,10 @@ class NoClaimant:
     near_misses: tuple[NearMiss, ...]
 
 
+FirstAnswer = SavedAdapterFailed | Claimants | NoClaimant
+"""What the studio knows when it must ask the user something."""
+
+
 def saved_adapter(root: Path) -> str | None:
     """The adapter name this tree remembers, or None when it remembers none."""
     name: str | None = prefs.read_prefs(root).get(prefs.ADAPTER)
