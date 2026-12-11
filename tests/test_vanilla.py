@@ -583,6 +583,7 @@ def test_warp_deletion_crosses(root: Path) -> None:
     """
     print("\ndeleting a warp: the renumber crosses, the door goes nowhere, two refuse")
     from crystal_studio_hacks.vanilla import write as VW
+    from crystal_studio_hacks.polished import write as PW
     from pret_toolkit.asmedit import warpdel
 
     house = root / "maps/HouseA.asm"
@@ -643,7 +644,8 @@ def test_warp_deletion_crosses(root: Path) -> None:
 
     # -- the grammar is data: the same tree, two answers ------------------------ #
     vanilla_text = text
-    dp = VW.delete_warp(root, "TownA", "TOWN_A", 1, grammar=VW.POLISHED_WARPS)
+    dp: warpdel.Deletion = VW.delete_warp(root, "TownA", "TOWN_A", 1,
+                                          grammar=PW.POLISHED_WARPS)
     polished_text = next(e.new_text for e in dp.changes
                          if e.path == "maps/HouseA.asm")
     check("vanilla's grammar cannot see a digmod, so it leaves it alone",
@@ -1027,10 +1029,11 @@ def test_every_form_names_its_fields() -> None:
     opening its form does. So ask every registered form, in both dialects."""
     from crystal_studio_api import Field
     from crystal_studio_hacks.vanilla import actions as fa
+    from crystal_studio_hacks.polished import actions as pa
     print("\nevery registered form can say what its fields are")
     forms: list[type] = [
-        *fa.VANILLA_EDITORS.values(), *fa.POLISHED_EDITORS.values(),
-        *(form for adders in (fa.VANILLA_ADDERS, fa.POLISHED_ADDERS)
+        *fa.VANILLA_EDITORS.values(), *pa.POLISHED_EDITORS.values(),
+        *(form for adders in (fa.VANILLA_ADDERS, pa.POLISHED_ADDERS)
           for group in adders.values() for form in group)]
     for form in forms:
         try:
@@ -1049,7 +1052,7 @@ def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:
     pointer and a flag. Rewriting one with the twelve-slot shape would slide
     the flag into the quantity, so it refuses and names the line — the same
     choice `read_set` makes about a constant `PURGE` took away."""
-    from crystal_studio_hacks.vanilla import actions as fa
+    from crystal_studio_hacks.polished import actions as pa
     from crystal_studio_api import ActionError
     print("\nan object_event whose trailing args mean something else refuses")
     src = root / "maps/TownA.asm"
@@ -1060,7 +1063,7 @@ def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:
     src.write_text(text.replace("\tdef_object_events",
                                 "\tdef_object_events\n" + long_line, 1))
     try:
-        editor = fa.POLISHED_EDITORS["object"]
+        editor = pa.POLISHED_EDITORS["object"]
         act = editor("TOWN_A", index="0")
         act.anchor = "_MapEvents"      # the fixture is a vanilla-shaped file
         try:
@@ -1364,22 +1367,27 @@ def main() -> int:
                       "polishedcrystal")
 
     from crystal_studio_hacks.vanilla import actions as FA
+    from crystal_studio_hacks.polished import actions as PA
     test_editing_round_trips(paths.find_checkout("pokecrystal"),
                              "pokecrystal", "_MapEvents", FA.VANILLA_OBJECT)
     test_editing_round_trips(paths.find_checkout("polishedcrystal"),
                              "polishedcrystal", "_MapScriptHeader",
-                             FA.POLISHED_OBJECT)
+                             PA.POLISHED_OBJECT)
 
-    from crystal_studio_hacks.vanilla.resize import VANILLA, polished
+    from crystal_studio_hacks.vanilla.resize import VANILLA
+    from crystal_studio_hacks.polished.write import polished_resize
+    from crystal_studio_hacks.vanilla.resize import FamilyResize
     test_real_resize("pokecrystal", VANILLA)
-    test_real_resize("polishedcrystal", polished())
+    polished_dialect: FamilyResize = polished_resize()
+    test_real_resize("polishedcrystal", polished_dialect)
 
     from crystal_studio_hacks.vanilla import write as VW
+    from crystal_studio_hacks.polished import write as PW
     test_real_warp_deletion(paths.find_checkout("pokecrystal"), "pokecrystal",
                             "_MapEvents", VW.WARPS, "AzaleaTown", "AZALEA_TOWN")
     test_real_warp_deletion(paths.find_checkout("polishedcrystal"),
                             "polishedcrystal", "_MapScriptHeader",
-                            VW.POLISHED_WARPS, "AzaleaTown", "AZALEA_TOWN")
+                            PW.POLISHED_WARPS, "AzaleaTown", "AZALEA_TOWN")
 
     print()
     if FAILED:

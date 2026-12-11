@@ -9,11 +9,6 @@ is asserted here by reading the package's modules as the interpreter finds them
   can be read, tested and moved without the derived hack;
 * no top-level name in a `vanilla/` module is polished's (a `polished` or
   `_polished` prefix, whatever the case), and `vanilla/polisheditem.py` does not exist.
-
-Both are strict expected failures until polished's side has left `vanilla/`:
-while the scan finds offenders the line prints `XFAIL` and names each; the day it
-finds none the line prints `XPASS` and counts as a failure, so the marker has to
-be replaced by a plain check in the same change.
 """
 
 from __future__ import annotations
@@ -35,27 +30,12 @@ MIN_BASE_MODULES = 10
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
-
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -152,13 +132,14 @@ def test_scan_reaches_the_base_package() -> None:
 
 def test_base_does_not_import_polished() -> None:
     offences: list[str] = find_imports_of_polished()
-    expect_failure("no module under vanilla/ imports from polished/", offences)
+    check("no module under vanilla/ imports from polished/", not offences,
+          ", ".join(offences))
 
 
 def test_base_holds_no_polished_name() -> None:
     leftovers: list[str] = find_polished_leftovers()
-    expect_failure("no vanilla/ module holds a polished name or the polished item module",
-                   leftovers)
+    check("no vanilla/ module holds a polished name or the polished item module",
+          not leftovers, ", ".join(leftovers))
 
 
 def main() -> int:
@@ -166,9 +147,6 @@ def main() -> int:
     test_base_does_not_import_polished()
     test_base_holds_no_polished_name()
     print()
-    if Tally.still_expected_to_fail:
-        print(f"{Tally.still_expected_to_fail} expected failure(s) still open (xfail), "
-              f"not counted as failures")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1

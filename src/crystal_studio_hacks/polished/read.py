@@ -68,7 +68,7 @@ class Reader:
             label=label, const=const,
             group=d.group if d else 0, map_id=d.map_id if d else 0,
             height=d.height if d else 0, width=d.width if d else 0,
-            blk=_blk(self.root).get(label, "—"),
+            blk=block_files(self.root).get(label, "—"),
             tileset=m.tileset if m else "—",
             permission=m.environment if m else "—",
             landmark=m.landmark if m else "—",
@@ -83,7 +83,7 @@ class Reader:
         block like any `.blk` — that sibling is what is read."""
         a = attrs(self.root).get(label)
         d = dims(self.root).get(a.const) if a else None
-        rel = _blk(self.root).get(label)
+        rel = block_files(self.root).get(label)
         if d is None or rel is None:
             raise contract.Unreadable(
                 f"{label} is not in constants/map_constants.asm and "
@@ -207,7 +207,7 @@ def _styles(root: Path) -> dict[str, _Style]:
 
 
 @lru_cache(maxsize=None)
-def _blk(root: Path) -> dict[str, str]:
+def block_files(root: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     pending: list[str] = []
     for raw in lines(root / "data/maps/blocks.asm"):

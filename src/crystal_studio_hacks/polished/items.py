@@ -7,7 +7,7 @@ whose kind carries the item (``BGEVENT_ITEM + ETHER``) and whose fourth arg is
 the flag. So neither points at a block — the whole adder is a flag and a line —
 which is why they are polished's alone and live here rather than beside vanilla's
 block writers. The mount declares them in :data:`.actions.POLISHED_ONLY`, the
-mirror of :data:`.actions.VANILLA_ONLY`.
+mirror of :data:`..vanilla.actions.VANILLA_ONLY`.
 
 **The item ball is written long, not as ``itemball_event``.** The tree usually
 writes the shorthand, but the read adapter reads the four base macros only — a
@@ -29,10 +29,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pret_toolkit.shared.edits import Edit
 from crystal_studio_api import FLAGS, ITEMS, ActionError, Field, Result
 from pret_toolkit.asmedit import blocks, flagalloc
-from . import eventblock as eb
-from .entry import Entry
+from ..vanilla import eventblock as eb
+from ..vanilla.entry import Entry
 
 #: The nine object slots an item ball never varies — every ball on screen is a
 #: red `SPRITE_BALL_CUT_TREE` the engine reads as `OBJECTTYPE_ITEMBALL`, so the
@@ -45,7 +46,7 @@ _ITEMBALL_HEAD = ("SPRITE_BALL_CUT_TREE", "SPRITEMOVEDATA_STANDING_DOWN",
 
 
 def _allocate_flag(action: Entry, root: Path,
-                   default: str) -> tuple[str, object, list[str]]:
+                   default: str) -> tuple[str, Edit | None, list[str]]:
     """The flag that remembers a pickup, and the edit that creates a new one.
 
     A name **typed** into the box is used as it stands — two pickups sharing a

@@ -62,7 +62,7 @@ from crystal_studio_api import Field
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.mapnew import NewMap
 from pret_toolkit.asmedit.mapresize import MapShape
-from pret_toolkit.asmedit.placement import JOIN, MINT, Placement, banks, sections
+from pret_toolkit.asmedit.placement import JOIN, Placement, banks, sections
 from .resize import SHAPE
 
 #: Where each blob's entry is written, in both trees.
@@ -77,8 +77,6 @@ BLOCKS = "data/maps/blocks.asm"
 #: `ConstSet` would offer the palettes and the fishing groups alongside.
 VANILLA_ENVIRONMENTS = ("TOWN", "ROUTE", "INDOOR", "CAVE", "ENVIRONMENT_5",
                         "GATE", "DUNGEON")
-POLISHED_ENVIRONMENTS = ("TOWN", "ROUTE", "INDOOR", "CAVE", "ISOLATED",
-                         "GATE", "DUNGEON")
 
 #: The `map` macro's arguments after the label, one :class:`Field` each, in the
 #: order the macro takes them. Two lists, because the trees do not take the
@@ -100,19 +98,6 @@ VANILLA_FIELDS = (
     Field("fishgroup", "Fish group", choices=contract.FISHGROUPS,
           default="FISHGROUP_NONE"),
 )
-POLISHED_FIELDS = (
-    Field("tileset", "Tileset", choices=contract.TILESETS),
-    Field("environment", "Environment", options=POLISHED_ENVIRONMENTS,
-          default="INDOOR"),
-    Field("sign", "Location sign", choices=contract.SIGNS,
-          default="SIGN_BUILDING",
-          help="the plaque that slides in when you walk on — vanilla has none"),
-    Field("landmark", "Landmark", choices=contract.LANDMARKS,
-          help="no LANDMARK_ prefix in this tree — just OLIVINE_CITY"),
-    Field("music", "Music", choices=contract.MUSIC),
-    Field("phone", "Phone service", options=("0", "1"), default="0"),
-    Field("palette", "Palette", choices=contract.TIMES, default="PALETTE_AUTO"),
-)
 
 #: Where the `map` macro's named arguments get their constants — merged into
 #: `.write`'s CHOICES, and here because this form is what asks for them.
@@ -133,14 +118,6 @@ HEADER_SETS = {
                                 "LANDMARK_"),
 }
 
-#: Polished's two forks: unprefixed landmarks, and a location sign vanilla's
-#: `map` macro does not take at all.
-POLISHED_HEADER_SETS = {
-    **HEADER_SETS,
-    contract.LANDMARKS: ConstSet("constants/landmark_constants.asm"),
-    contract.SIGNS: ConstSet("constants/map_data_constants.asm", "SIGN_"),
-}
-
 _VANILLA_TEMPLATE = """\
 {label}_MapScripts:
 \tdef_scene_scripts
@@ -149,21 +126,6 @@ _VANILLA_TEMPLATE = """\
 
 {label}_MapEvents:
 \tdb 0, 0 ; filler
-
-\tdef_warp_events
-
-\tdef_coord_events
-
-\tdef_bg_events
-
-\tdef_object_events
-"""
-
-_POLISHED_TEMPLATE = """\
-{label}_MapScriptHeader:
-\tdef_scene_scripts
-
-\tdef_callbacks
 
 \tdef_warp_events
 
@@ -257,28 +219,10 @@ def _vanilla_blocks(root: Path, pins: dict[str, int]) -> Placement:
                      choices=sections(root, BLOCKS, pins))
 
 
-def _polished_blocks(root: Path, pins: dict[str, int]) -> Placement:
-    """`<Label>_BlockData` is not a convention invented here but the label the
-    read adapter already looks the blocks up by, so the section and the label
-    are one name, written once. Measured: 432 of the tree's 436 blockdata
-    sections are spelled exactly like a block label. The four that are not are
-    shared grids named for a *kind* of room rather than a map
-    (`KantoHouse1_BlockData`, `Special Map Blockdata`) — which a new map is
-    not, and which is why minting is safe to do by rule."""
-    return Placement(blob="blocks", kind=MINT, path=BLOCKS,
-                     convention="{label}_BlockData")
-
-
 VANILLA = FamilyNewMap(blocks_placement=_vanilla_blocks, blocks_kind=JOIN,
                        header_fields=VANILLA_FIELDS,
                        template=_VANILLA_TEMPLATE,
                        block_suffix="_Blocks", blk_ext=".blk", incbin_ext="")
-
-POLISHED = FamilyNewMap(blocks_placement=_polished_blocks, blocks_kind=MINT,
-                        header_fields=POLISHED_FIELDS,
-                        template=_POLISHED_TEMPLATE,
-                        block_suffix="_BlockData", blk_ext=".ablk",
-                        incbin_ext=".lzp")
 
 
 def offers(root: Path, dialect: FamilyNewMap, kind: str) -> list[str] | None:

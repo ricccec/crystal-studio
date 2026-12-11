@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
+from crystal_studio_hacks.polished import newmap as PNM  # noqa: E402
 from crystal_studio_hacks.vanilla import newmap as NM  # noqa: E402
 from pret_toolkit.shared.edits import apply_edits  # noqa: E402
 from pret_toolkit.asmedit import mapnew as MN  # noqa: E402
@@ -329,7 +330,7 @@ def main() -> int:
         test_falsify(tmp)
         test_add(VANILLA, NM.VANILLA, VANILLA_HEADER, "pokecrystal", tmp,
                  mints=False)
-        test_add(POLISHED, NM.POLISHED, POLISHED_HEADER, "polishedcrystal",
+        test_add(POLISHED, PNM.POLISHED, POLISHED_HEADER, "polishedcrystal",
                  tmp, mints=True)
 
     print()

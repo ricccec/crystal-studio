@@ -74,19 +74,6 @@ VANILLA_OBJECT = ObjectShape(
               "sight": "0", "flag": "-1"},
 )
 
-#: polished's twelve: the two hour bytes collapsed into one time-of-day arg,
-#: the palette moved up past it, and the radius pair swapped. Four differences
-#: in eight columns, none of them announced anywhere but the macro body.
-POLISHED_OBJECT = ObjectShape(
-    slots=("x", "y", "sprite", "movement", "radius_y", "radius_x", "time",
-           "palette", "type", "sight", "script", "flag"),
-    defaults={"radius_x": "0", "radius_y": "0", "time": "-1",
-              "sprite": "SPRITE_GRAMPS",
-              "movement": "SPRITEMOVEDATA_STANDING_DOWN",
-              "palette": "PAL_NPC_RED", "type": "OBJECTTYPE_SCRIPT",
-              "sight": "0", "flag": "-1"},
-)
-
 
 #: Which part of a map file comes first, per tree. `asmedit/regions.py` holds
 #: the mechanism that locates the three parts; which order they come in is a
@@ -94,7 +81,6 @@ POLISHED_OBJECT = ObjectShape(
 #: for the same reason. Measured: 331/331 vanilla maps put their texts before
 #: the event header, 461/461 polished maps put them after.
 VANILLA_LAYOUT = regions.Layout((regions.SCRIPTS, regions.TEXTS, regions.EVENTS))
-POLISHED_LAYOUT = regions.Layout((regions.EVENTS, regions.SCRIPTS, regions.TEXTS))
 
 
 def prefill(block: EventBlock, kind: str, index: int,

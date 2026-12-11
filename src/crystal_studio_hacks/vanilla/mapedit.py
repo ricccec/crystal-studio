@@ -12,7 +12,7 @@ reach). The two lines:
 The `map` argument list **forks between the two family trees** — vanilla ends in
 a fishing group, polished carries a location sign and no fishing group — but that
 fork already exists as data: it is the `header_fields`/`header_args` the new-map
-form declares (`newmap.VANILLA_FIELDS`/`POLISHED_FIELDS`), and the mount hands
+form declares (`newmap.VANILLA_FIELDS` and polished's own list), and the mount hands
 this module the same `FamilyNewMap` dialect it hands `form("newmap")`. So one
 module serves both trees; only the dialect it is called with differs.
 

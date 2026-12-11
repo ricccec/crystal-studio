@@ -5,8 +5,7 @@ The parsing and splicing this stands on lives next door in :mod:`.eventblock`,
 and the split is the same one prism makes between `eventheader` and `write`: a
 file that knows the shape of a ``def_*`` list, and an adapter that knows what
 the studio is allowed to ask of it. What is left here is the seam's own
-vocabulary — the records the mount declares (:data:`WARPS`, :data:`CHOICES`,
-and polished's forks of both), the :class:`Writer` that answers the protocol in
+vocabulary — the records the mount declares (:data:`WARPS`, :data:`CHOICES`), the :class:`Writer` that answers the protocol in
 `hacks/mount.py`'s docstring, and the two deletions it hands back.
 """
 
@@ -18,7 +17,7 @@ import crystal_studio_api as contract
 from crystal_studio_api import Action, ActionError, Refused, Result
 from pret_toolkit.shared.constants import ConstSet, read_set
 from pret_toolkit.asmedit import trainerroster, warpdel
-from pret_toolkit.asmedit.warpdel import BlindTable, DeadDoor, WarpGrammar, WarpMacro
+from pret_toolkit.asmedit.warpdel import DeadDoor, WarpGrammar, WarpMacro
 from . import newmap
 from .eventblock import EventBlock, UnparseableEvents, parse_map
 
@@ -47,19 +46,6 @@ WARPS = WarpGrammar(
             WarpMacro("warpmod", at=0, at_map=1),
             WarpMacro("elevfloor", at=1, at_map=2)),
     dead_door=DeadDoor("warp_event", keeps=(0, 1), extra=("NONE", "-1")),
-)
-
-#: Polished's, which forks the macro set as it forks everything else: it adds
-#: `digmod` (Dig's exit, two uses), and it keeps hidden-grotto return warps in
-#: `data/` as bare numbers whose map is named nowhere on the line — a table this
-#: scan cannot see and will not guess at, so it is declared and warned about.
-POLISHED_WARPS = WarpGrammar(
-    macros=WARPS.macros + (WarpMacro("digmod", at=0, at_map=1),),
-    dead_door=WARPS.dead_door,
-    blind=(BlindTable(
-        "data/events/hidden_grottoes/grottoes.asm",
-        "each row's warp belongs to the map its HIDDENGROTTO_* constant is "
-        "named after, and a naming convention is not a reference"),),
 )
 
 #: What a family form may offer, by the field vocabulary `crystal_studio_api/choices.py`
@@ -92,22 +78,6 @@ CHOICES = {
     #: fishing group — lives next door in `.newmap`, which is the thing that
     #: asks for it.
     **newmap.HEADER_SETS,
-}
-
-#: Polished's, forking in exactly one entry — and that entry is why `ConstSet`
-#: carries a `macro` field at all. Vanilla writes `const PAL_NPC_RED`; polished
-#: writes `ow_npc_pal_const RED`, one macro that defines both the `PAL_OW_` and
-#: the `PAL_NPC_` name and lets rgbasm paste the prefix on, so neither appears
-#: in the source. Reading polished with vanilla's record does not fail loudly —
-#: it returns **one** palette, `PAL_NPC_DEFAULT`, the only member written out
-#: longhand. A near-empty list is indistinguishable from "this field is free
-#: text", so the palette box would have quietly stopped suggesting anything on
-#: exactly one tree out of three. Measured, not assumed.
-POLISHED_CHOICES = {
-    **CHOICES,
-    contract.PALETTES: ConstSet("constants/sprite_data_constants.asm", "PAL_NPC_",
-                               macro="ow_npc_pal_const"),
-    **newmap.POLISHED_HEADER_SETS,
 }
 
 # --------------------------------------------------------------------------- #
@@ -167,7 +137,7 @@ class Writer:
         #: are, already stamped with its anchor and its `object_event` slot
         #: order. Resolved lazily rather than defaulted in the signature so
         #: that mounting a tree does not build both dialects' form tables to
-        #: use one of them — the same reason `.resize.polished` is a function.
+        #: use one of them.
         self._forms = forms
         #: Which warp macros this tree writes — the family's, or polished's
         #: larger set. Declared by the mount beside the anchor, for the same
@@ -175,7 +145,7 @@ class Writer:
         self.grammar = grammar
         #: Where this tree keeps each constant set a form may offer. The third
         #: fork the mount declares, and the third one a survey found rather
-        #: than a rule predicted — see :data:`POLISHED_CHOICES`.
+        #: than a rule predicted.
         self.set_of = CHOICES if set_of is None else set_of
 
     # -- what a form may offer ----------------------------------------------- #

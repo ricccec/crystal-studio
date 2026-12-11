@@ -72,10 +72,10 @@ def build(root: Path) -> Hack:
     from .read import MeasuringReader, Reader
     from . import lint, metrics, play
     from ..vanilla.metrics import engine_is_readable
-    from ..vanilla.actions import POLISHED_ADDERS, POLISHED_EDITORS
-    from ..vanilla.newmap import POLISHED as POLISHED_NEWMAP
-    from ..vanilla.resize import polished as polished_resize
-    from ..vanilla.write import POLISHED_CHOICES, POLISHED_WARPS, Writer
+    from ..vanilla.write import Writer
+    from .actions import POLISHED_ADDERS, POLISHED_EDITORS
+    from .newmap import POLISHED as POLISHED_NEWMAP
+    from .write import POLISHED_CHOICES, POLISHED_WARPS, polished_resize
     # The same writer vanilla mounts, holding the head anchor, the larger warp
     # grammar, its own constant-set map, its own forms and its own resize and
     # new-map answers — the fork relation is real, so the code states it,

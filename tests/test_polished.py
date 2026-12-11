@@ -399,9 +399,9 @@ def test_real_item_adders() -> None:
     import shutil
 
     from crystal_studio_hacks.polished import events as pe
-    from crystal_studio_hacks.vanilla import actions as fa
+    from crystal_studio_hacks.polished import actions as pa
     from pret_toolkit.shared.edits import apply_edits
-    ball, hidden = fa.POLISHED_ADDERS["object"]
+    ball, hidden = pa.POLISHED_ADDERS["object"]
 
     def run_into(mapfile, action, kind, want):
         with tempfile.TemporaryDirectory() as d:

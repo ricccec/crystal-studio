@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
+from crystal_studio_hacks.polished import actions as pa  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as fa  # noqa: E402
 from crystal_studio_hacks.vanilla import eventblock as eb  # noqa: E402
 from crystal_studio_hacks.vanilla.read import label_of  # noqa: E402
@@ -125,15 +126,15 @@ def test_dialects() -> None:
                for c in fa.VANILLA_ADDERS["object"]}
     check("vanilla offers the item ball, the fruit tree and the hidden item",
           offered == {"AddItemball", "AddFruittree", "AddHiddenitem"}, str(offered))
-    polished = {c.name for c in fa.POLISHED_ADDERS.get("object", ())}
+    polished = {c.name for c in pa.POLISHED_ADDERS.get("object", ())}
     check("polished offers its own ball and hidden item, line-only, no fruit tree",
           polished == {"itemball", "hiddenitem"}, str(polished))
     check("both still offer the four line-only adders",
-          all(k in fa.VANILLA_ADDERS and k in fa.POLISHED_ADDERS
+          all(k in fa.VANILLA_ADDERS and k in pa.POLISHED_ADDERS
               for k in ("NPC", "warp", "signpost", "trigger")))
     check("and the layout is stamped per dialect, not shared",
           fa.VANILLA_ADDERS["NPC"][0].layout
-          is not fa.POLISHED_ADDERS["NPC"][0].layout)
+          is not pa.POLISHED_ADDERS["NPC"][0].layout)
 
 
 def test_real() -> None:
@@ -248,10 +249,9 @@ def test_falsified() -> None:
     if not (VANILLA / "maps").exists():
         print(f"  --   skipping: {paths.explain_missing_checkout('pokecrystal')}")
         return
-    from crystal_studio_hacks.vanilla import shapes
 
     wrong = type("Wrong", (fa.VANILLA_ADDERS["object"][0],),
-                 {"layout": shapes.POLISHED_LAYOUT})
+                 {"layout": pa.POLISHED_LAYOUT})
     result = wrong("ROUTE_29", y="1", x="1", item="POTION").run(VANILLA)
     text = next(e.new_text for e in result.edits if e.path.startswith("maps/"))
     at = text.find("\nRoute29Potion2:")
@@ -315,7 +315,7 @@ def test_trainer_dialects() -> None:
     item ball it is registered per dialect — each writes its own macro and
     `OBJECTTYPE_*`. One declaration per tree, not a branch."""
     print("the trainer forks per dialect — one macro each, registered per tree")
-    v, p = fa.VANILLA_ADDERS["trainer"], fa.POLISHED_ADDERS["trainer"]
+    v, p = fa.VANILLA_ADDERS["trainer"], pa.POLISHED_ADDERS["trainer"]
     check("both trees offer exactly one trainer adder", len(v) == 1 and len(p) == 1)
     check("vanilla writes OBJECTTYPE_TRAINER", v[0].objtype == "OBJECTTYPE_TRAINER")
     check("polished writes OBJECTTYPE_GENERICTRAINER",
@@ -343,7 +343,7 @@ def test_trainer_round_trip() -> None:
     from crystal_studio_hacks.polished import events as pe
     from crystal_studio_hacks.vanilla import events as ve
     cases = [(VANILLA, fa.VANILLA_ADDERS["trainer"][0], ve, "_MapEvents"),
-             (POLISHED, fa.POLISHED_ADDERS["trainer"][0], pe, "_MapScriptHeader")]
+             (POLISHED, pa.POLISHED_ADDERS["trainer"][0], pe, "_MapScriptHeader")]
     for root, add, reader, anchor in cases:
         rel = "maps/AzaleaGym.asm"
         if not (root / rel).exists():

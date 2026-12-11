@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
+from crystal_studio_hacks.polished import newmap as PNM  # noqa: E402
 from crystal_studio_hacks.vanilla import newmap as NM  # noqa: E402
 from pret_toolkit.asmedit import placement as P  # noqa: E402
 from pret_toolkit.asmedit.editvocab import EditError  # noqa: E402
@@ -229,7 +230,7 @@ def main() -> int:
         test_readers(tmp)
         test_shapes(tmp)
     test_real(VANILLA, NM.VANILLA.placements, "pokecrystal", P.JOIN)
-    test_real(POLISHED, NM.POLISHED.placements, "polishedcrystal", P.MINT)
+    test_real(POLISHED, PNM.POLISHED.placements, "polishedcrystal", P.MINT)
 
     print()
     if _failures:

@@ -157,13 +157,6 @@ def _int(args: list[str], i: int) -> int | None:
         return None
 
 
-def polished() -> FamilyResize:
-    """Polished's fork. A function so that importing this module does not drag
-    in the polished read adapter for a vanilla tree."""
-    from ..polished import read as pr
-    return FamilyResize("_MapScriptHeader", pr._blk)
-
-
 VANILLA = FamilyResize("_MapEvents", r._blk)
 
 
