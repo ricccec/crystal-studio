@@ -47,18 +47,25 @@ from typing import Any, cast
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
+from pret_toolkit.asmedit import regions  # noqa: E402
+from pret_toolkit.asmedit.mapresize import Standing  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 from pret_toolkit.shared import caches, paths  # noqa: E402
 from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
 import crystal_studio_api as contract  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
+from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
 from crystal_studio_hacks.polished import read as polished_read  # noqa: E402
 from crystal_studio_hacks.polished import write as polished_write  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as vanilla_actions  # noqa: E402
+from crystal_studio_hacks.vanilla import newmap as vanilla_newmap  # noqa: E402
+from crystal_studio_hacks.vanilla import resize as vanilla_resize  # noqa: E402
 from crystal_studio_hacks.vanilla import catalog, events, metrics  # noqa: E402
 from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
 from crystal_studio_hacks.vanilla import removal  # noqa: E402
+from crystal_studio_hacks.vanilla.entry import Entry  # noqa: E402
+from crystal_studio_hacks.vanilla.shapes import ObjectShape  # noqa: E402
 from crystal_studio_hacks.vanilla import write as vanilla_write  # noqa: E402
 
 BASE_PACKAGE = "crystal_studio_hacks.vanilla"
@@ -98,9 +105,18 @@ STARTERS_SET: ConstSet = ConstSet(STARTERS_FILE, "STARTER_")
 MAX_FAILURE_WIDTH = 110
 SCRATCH_TREE_PATH: re.Pattern[str] = re.compile(r"\S*/tmp[a-z0-9_]{8}/[^/\s']*/")
 
+# the resize and new-map dialects
+ROOMS_BLOCK_SUFFIX = "_Rooms"
+STOCK_BLOCK_SUFFIX = "_Blocks"
+GRID_EXTENSION = ".blk"
+GRID_LABEL = "Foo"
+ROWS_SHIFTED = 1
+COLUMNS_SHIFTED = 0
+
 
 class Tally:
     failed = 0
+    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -108,6 +124,19 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     if not cond:
         Tally.failed += 1
 
+
+def expect_failure(label: str, offences: list[str]) -> None:
+    """A strict expected failure: red while `offences` is not empty, and a
+    failure of the suite the moment it is empty."""
+    if offences:
+        Tally.still_expected_to_fail += 1
+        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
+        for offence in offences:
+            print(f"            {offence}")
+        return
+    Tally.failed += 1
+    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
+          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -433,16 +462,20 @@ class Attempt:
         return [path for path, _ in self.edits]
 
 
+def describe_failure(failure: Exception) -> str:
+    first_line: str = str(failure).split("\n")[0]
+    said: str = f"{type(failure).__name__}: {first_line}"
+    shown: str = SCRATCH_TREE_PATH.sub("<tree>/", said)
+    return shown[:MAX_FAILURE_WIDTH]
+
+
 def attempt(ask: Callable[[], contract.Result]) -> Attempt:
     """Run `ask`, turning whatever it raises into a value, so that a writer
     looking in the wrong place differs from the right one by an assertion."""
     try:
         result: contract.Result = ask()
     except Exception as failure:
-        first_line: str = str(failure).split("\n")[0]
-        said: str = f"{type(failure).__name__}: {first_line}"
-        shown: str = SCRATCH_TREE_PATH.sub("<tree>/", said)
-        return Attempt(shown[:MAX_FAILURE_WIDTH], ())
+        return Attempt(describe_failure(failure), ())
     changed: tuple[tuple[str, str], ...] = tuple(
         (edit.path, edit.new_text) for edit in result.edits if edit.changed)
     return Attempt("", changed)
@@ -773,6 +806,227 @@ def test_stamped_forms_do_not_leak_between_writers() -> None:
           "independent", not offences,
           ", ".join(offences))
 
+# -- the resize dialect ------------------------------------------------------ #
+
+class RoomsResize(vanilla_resize.FamilyResize):
+    """A resize dialect of a tree whose map files live under `rooms/` and whose
+    event block opens the map file."""
+
+    def locate_map_file(self, label: str) -> Path:
+        return Path(RENAMED_FOLDER) / f"{label}.asm"
+
+    @property
+    def event_anchor(self) -> str:
+        return HEAD_ANCHOR
+
+
+@dataclass(frozen=True)
+class ResizeObservation:
+    """What a resize dialect answers about the scratch map: who stands on it,
+    and the edit that moves everything one row down."""
+    failure: str
+    standing: tuple[Standing, ...]
+    moved: int
+    edit_path: str
+    edit_text: str
+
+
+def observe_resize(dialect: vanilla_resize.FamilyResize, root: Path) -> ResizeObservation:
+    try:
+        standing: tuple[Standing, ...] = tuple(dialect.standing(root, LABEL))
+        edit, moved = dialect.shift(root, CONST, ROWS_SHIFTED, COLUMNS_SHIFTED)
+    except Exception as failure:
+        return ResizeObservation(describe_failure(failure), (), 0, "", "")
+    return ResizeObservation("", standing, moved, edit.path, edit.new_text)
+
+
+def find_resize_differences(reference: ResizeObservation, other: ResizeObservation,
+                            edited_path: str) -> list[str]:
+    if other.failure:
+        return [other.failure]
+    found: list[str] = []
+    if other.standing != reference.standing:
+        found.append(f"standing answered {len(other.standing)} thing(s), not the "
+                     f"{len(reference.standing)} the same map holds")
+    if other.edit_path != edited_path:
+        found.append(f"shift edited {other.edit_path!r}, not {edited_path!r}")
+    if other.edit_text != reference.edit_text:
+        found.append("shift wrote other text than polished's resize does")
+    return found
+
+
+def test_resize_follows_overridden_hooks() -> None:
+    polished_pinned: Path = find_pinned_polishedcrystal()
+    crystal_pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        stock_root: Path = copy_polished_tree(polished_pinned, Path(scratch) / "stock-tree")
+        rooms_root: Path = copy_polished_tree(polished_pinned, Path(scratch) / "rooms-tree")
+        (rooms_root / STOCK_FOLDER).rename(rooms_root / RENAMED_FOLDER)
+        vanilla_root: Path = copy_writer_tree(crystal_pinned, Path(scratch) / "vanilla-tree",
+                                              STOCK_FOLDER)
+        polished_writer: vanilla_write.Writer = cast(
+            vanilla_write.Writer, polished_claim.build(stock_root).writes)
+        reference: ResizeObservation = observe_resize(
+            polished_writer.resize_dialect, stock_root)
+        stock: ResizeObservation = observe_resize(vanilla_resize.FamilyResize(), vanilla_root)
+        rooms: ResizeObservation = observe_resize(RoomsResize(), rooms_root)
+    check("polished's resize dialect lists what stands on the scratch map and shifts it",
+          not reference.failure and bool(reference.standing) and reference.moved > 0,
+          f"{reference.failure} {len(reference.standing)} standing, {reference.moved} moved")
+    check("the stock resize dialect lists what stands on the stock scratch map and shifts it",
+          not stock.failure and bool(stock.standing) and stock.moved > 0,
+          f"{stock.failure} {len(stock.standing)} standing, {stock.moved} moved")
+    offences: list[str] = find_resize_differences(
+        reference, rooms, f"{RENAMED_FOLDER}/{LABEL}.asm")
+    expect_failure("a resize dialect that overrides locate_map_file and event_anchor "
+                   "shifts and lists standing from the file and anchor it names",
+                   offences)
+
+
+# -- the new-map dialect ----------------------------------------------------- #
+
+class RoomsNewMap(vanilla_newmap.FamilyNewMap):
+    """A new-map dialect of a tree whose map files and grids live under `rooms/`
+    and whose block labels end in `_Rooms`."""
+
+    @property
+    def map_folder(self) -> str:
+        return RENAMED_FOLDER
+
+    @property
+    def block_label_suffix(self) -> str:
+        return ROOMS_BLOCK_SUFFIX
+
+
+def find_newmap_offences(dialect: vanilla_newmap.FamilyNewMap, folder: str,
+                         suffix: str, root: Path) -> list[str]:
+    grid: str = f"{folder}/{LABEL}{GRID_EXTENSION}"
+    found: list[str] = []
+    named: str = dialect.blk_name(LABEL, Path(f"{LABEL}{GRID_EXTENSION}"))
+    if named != grid:
+        found.append(f"blk_name answered {named!r}, not {grid!r}")
+    included: list[str] = dialect.script_entry(LABEL)
+    wanted_include: list[str] = [f'INCLUDE "{folder}/{LABEL}.asm"']
+    if included != wanted_include:
+        found.append(f"script_entry answered {included}, not {wanted_include}")
+    indexed: list[str] = dialect.blocks_entry(LABEL, grid)
+    wanted_index: list[str] = [f"{LABEL}{suffix}:", f'\tINCBIN "{grid}"']
+    if indexed != wanted_index:
+        found.append(f"blocks_entry answered {indexed}, not {wanted_index}")
+    drawn: list[str] | None = vanilla_newmap.offers(root, dialect, contract.BLOCKS)
+    wanted_grid: str = str((root / folder / f"{GRID_LABEL}{GRID_EXTENSION}").resolve())
+    if drawn is None or wanted_grid not in drawn:
+        found.append(f"offers did not list the grid under {folder}/")
+    return found
+
+
+def write_scratch_grid(root: Path, folder: str) -> None:
+    (root / folder).mkdir(parents=True)
+    (root / folder / f"{GRID_LABEL}{GRID_EXTENSION}").write_bytes(b"\x01")
+
+
+def construct_rooms_newmap() -> tuple[RoomsNewMap | None, str]:
+    construct: Callable[[], RoomsNewMap] = cast(Callable[[], RoomsNewMap], RoomsNewMap)
+    try:
+        return construct(), ""
+    except TypeError as failure:
+        return None, f"RoomsNewMap() needs arguments: {describe_failure(failure)}"
+
+
+def test_newmap_follows_overridden_hooks() -> None:
+    with tempfile.TemporaryDirectory() as scratch:
+        stock_root: Path = Path(scratch) / "stock-tree"
+        rooms_root: Path = Path(scratch) / "rooms-tree"
+        write_scratch_grid(stock_root, STOCK_FOLDER)
+        write_scratch_grid(rooms_root, RENAMED_FOLDER)
+        stock_offences: list[str] = find_newmap_offences(
+            vanilla_newmap.VANILLA, STOCK_FOLDER, STOCK_BLOCK_SUFFIX, stock_root)
+        rooms, refusal = construct_rooms_newmap()
+        rooms_offences: list[str] = [refusal] if rooms is None else find_newmap_offences(
+            rooms, RENAMED_FOLDER, ROOMS_BLOCK_SUFFIX, rooms_root)
+    check("the stock new-map dialect spells blk_name, script_entry and blocks_entry "
+          "under maps/ and offers the grids found there", not stock_offences,
+          ", ".join(stock_offences))
+    expect_failure("a new-map dialect that overrides map_folder and block_label_suffix "
+                   "spells its names and seeks its grids by them", rooms_offences)
+
+
+# -- the dialects are built from nothing, and polished's are subclasses ------ #
+
+def find_constructor_parameters(dialect_class: type) -> list[str]:
+    names: list[str] = list(inspect.signature(dialect_class).parameters)
+    return [f"{dialect_class.__name__}({', '.join(names)}) takes arguments"] if names else []
+
+
+def find_instances_not_subclassed(writer: vanilla_write.Writer) -> list[str]:
+    resize: object = writer.resize_dialect
+    newmap_dialect: object = writer.newmap_dialect
+    found: list[str] = []
+    if type(resize) is vanilla_resize.FamilyResize:
+        found.append("polished's resize is a bare FamilyResize built with arguments")
+    if type(newmap_dialect) is vanilla_newmap.FamilyNewMap:
+        found.append("polished's new-map dialect is a bare FamilyNewMap built with arguments")
+    return found
+
+
+def test_dialects_take_no_arguments_and_polished_subclasses_them() -> None:
+    polished_pinned: Path = find_pinned_polishedcrystal()
+    crystal_pinned: Path = find_pinned_pokecrystal()
+    polished_writer: vanilla_write.Writer = cast(
+        vanilla_write.Writer, polished_claim.build(polished_pinned).writes)
+    vanilla_writer: vanilla_write.Writer = vanilla_write.Writer(crystal_pinned)
+    polished_dialects: list[object] = [polished_writer.resize_dialect,
+                                       polished_writer.newmap_dialect]
+    vanilla_dialects: list[object] = [vanilla_writer.resize_dialect,
+                                      vanilla_writer.newmap_dialect]
+    check("polished's mounted dialects are vanilla's dialects",
+          isinstance(polished_dialects[0], vanilla_resize.FamilyResize)
+          and isinstance(polished_dialects[1], vanilla_newmap.FamilyNewMap))
+    check("vanilla's mounted dialects are vanilla's dialects",
+          isinstance(vanilla_dialects[0], vanilla_resize.FamilyResize)
+          and isinstance(vanilla_dialects[1], vanilla_newmap.FamilyNewMap))
+    expect_failure("FamilyResize and FamilyNewMap are built from nothing",
+                   [*find_constructor_parameters(vanilla_resize.FamilyResize),
+                    *find_constructor_parameters(vanilla_newmap.FamilyNewMap)])
+    expect_failure("polished's resize and new-map dialects are instances of "
+                   "subclasses of vanilla's", find_instances_not_subclassed(polished_writer))
+
+
+# -- the head anchor reaches the adders -------------------------------------- #
+
+class HeadObjectWriter(HeadWriter):
+    """A writer of a tree whose event block opens the map file and whose
+    objects are polished's, so that only the anchor is left to follow."""
+
+    @property
+    def object_shape(self) -> ObjectShape:
+        return polished_actions.POLISHED_OBJECT
+
+    @property
+    def block_layout(self) -> regions.Layout:
+        return polished_actions.POLISHED_LAYOUT
+
+    @property
+    def extra_adders(self) -> dict[str, tuple[type[Entry], ...]]:
+        return polished_actions.POLISHED_EXTRA
+
+
+def test_adders_follow_an_overridden_event_anchor() -> None:
+    pinned: Path = find_pinned_polishedcrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = copy_polished_tree(pinned, Path(scratch) / "polished-tree")
+        shutil.copytree(pinned / "constants", root / "constants")
+        polished: vanilla_write.Writer = cast(
+            vanilla_write.Writer, polished_claim.build(root).writes)
+        head: HeadObjectWriter = HeadObjectWriter(root)
+        reference: Attempt = attempt(lambda: add_object(polished, root))
+        head_run: Attempt = attempt(lambda: add_object(head, root))
+    check("polished's writer adds an object to the scratch map",
+          not reference.failure and bool(reference.edits), reference.failure)
+    offences: list[str] = find_differences("adding an object", reference, head_run)
+    check("a writer that overrides event_anchor adds an object to a polished tree "
+          "as polished's writer does", not offences, ", ".join(offences))
+
 
 # -- one default anchor ----------------------------------------------------- #
 
@@ -825,8 +1079,14 @@ def main() -> int:
     test_polished_writer_derives_from_vanilla_writer()
     test_polished_claim_builds_its_writer_from_the_root_alone()
     test_stamped_forms_do_not_leak_between_writers()
+    test_resize_follows_overridden_hooks()
+    test_newmap_follows_overridden_hooks()
+    test_dialects_take_no_arguments_and_polished_subclasses_them()
+    test_adders_follow_an_overridden_event_anchor()
     test_the_tail_anchor_is_spelled_once()
     print()
+    if Tally.still_expected_to_fail:
+        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1
