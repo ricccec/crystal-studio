@@ -8,9 +8,14 @@ near-miss. The tree is the two files vanilla's claim reads, copied from the
 pinned pokecrystal checkout into a scratch directory, and every preference is
 written there: the checkout itself is only read.
 
+A check marked expected is a behaviour the code does not have yet. It must fail
+on its own assertion; failing any other way (an import, a missing name, a
+TypeError) or holding already is a failure of the suite. `--runxfail` runs the
+expected ones as plain checks and prints each assertion message.
+
 Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL.
 
-    python tests/test_adapterchoice.py
+    python tests/test_adapterchoice.py [--runxfail]
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -46,6 +51,9 @@ SAVED_KEY = "adapter.name"
 UNRELATED_KEY = "build.target"
 FORK_NEAR_MISS_REASON = "wrong layout"
 REFUSAL_EXIT_CODE = 2
+CHANGE_MODE = "change"
+OPENING_MODE = "opening"
+RUN_EXPECTED_AS_PLAIN = "--runxfail" in sys.argv
 
 CLAIMING_FORK = '''\
 from dataclasses import replace
@@ -75,6 +83,7 @@ def claims(root):
 
 class _Tally:
     failed: int = 0
+    expected: int = 0
 
 
 TALLY: _Tally = _Tally()
@@ -103,6 +112,25 @@ def run_check(label: str, body: Callable[[], None]) -> None:
         check(label, False, f"{type(broken).__name__}: {broken}")
         return
     check(label, True)
+
+
+def expected_failure(label: str, body: Callable[[], None]) -> None:
+    """Run `body`, which asserts with `need`. Failing on an assertion is the
+    expected state; holding is a failure of the suite, and so is any other
+    exception, because that test is broken, not red."""
+    try:
+        body()
+    except AssertionError as failure:
+        if RUN_EXPECTED_AS_PLAIN:
+            check(label, False, str(failure))
+            return
+        TALLY.expected += 1
+        print(f"  [XFAIL] {label} — {failure}")
+        return
+    except Exception as broken:
+        check(label, False, f"broke before its assertion: {type(broken).__name__}: {broken}")
+        return
+    check(label, False, "[XPASS] the behaviour is built; promote this to check()")
 
 
 @dataclass(frozen=True)
@@ -590,19 +618,22 @@ def _decide_does_not_ask_again_after_an_answer_is_saved(scratch: Path) -> None:
 class _Script:
     """What the two injected steps were asked, and what they answer."""
 
-    def __init__(self, names: list[str | None], wants_again: list[bool]) -> None:
+    def __init__(self, names: list[str | None], results: list[str | None]) -> None:
         self.names: list[str | None] = names
-        self.wants_again: list[bool] = wants_again
+        self.results: list[str | None] = results
         self.asked_with: list[object] = []
+        self.modes: list[str] = []
         self.studios: list[str] = []
 
-    def ask_adapter_name(self, root: Path, hack_path: Path | None, first_answer: object) -> str | None:
+    def ask_adapter_name(self, root: Path, hack_path: Path | None, first_answer: object,
+                         mode: Literal["opening", "change"] = "opening") -> str | None:
         self.asked_with.append(first_answer)
+        self.modes.append(mode)
         return self.names.pop(0)
 
-    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> bool:
+    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> str | None:
         self.studios.append(name)
-        return self.wants_again.pop(0)
+        return self.results.pop(0)
 
 
 def _open_until_done(root: Path, hack_path: Path | None, script: _Script) -> int:
@@ -613,7 +644,7 @@ def _open_until_done(root: Path, hack_path: Path | None, script: _Script) -> int
 
 def _a_tree_that_opens_runs_the_studio_once_without_asking(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
-    script: _Script = _Script([], [False])
+    script: _Script = _Script([], [None])
     code: int = _open_until_done(tree, None, script)
     need(code == 0, f"exit code {code}, not 0")
     need(script.studios == ["vanilla"], f"the studio ran with {script.studios!r}")
@@ -630,13 +661,80 @@ def _backing_out_of_the_question_exits_one_without_a_studio(scratch: Path) -> No
 
 def _choosing_again_asks_with_every_claimant_and_runs_the_new_choice(scratch: Path) -> None:
     world: _World = _scratch_world(scratch)
-    script: _Script = _Script(["fork", "vanilla"], [True, False])
+    changing: str = _the_change_result()
+    script: _Script = _Script(["fork", "vanilla"], [changing, None])
     code: int = _open_until_done(world.tree, world.claiming, script)
     claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
     both: object = claimants(("fork", "vanilla"))
     need(code == 0, f"exit code {code}, not 0")
     need(script.studios == ["fork", "vanilla"], f"the studio ran with {script.studios!r}")
-    need(script.asked_with == [both, both], f"the user was asked with {script.asked_with!r}")
+    need(len(script.asked_with) == 2, f"the user was asked {len(script.asked_with)} time(s), not twice")
+    need(script.asked_with[0] == both, f"the first question was asked with {script.asked_with[0]!r}")
+
+
+class _ChangeScript:
+    """What the two injected steps were asked when the studio can ask to change
+    adapter: the studio answers with the next result it was given, and the
+    question with the next name. The question's mode defaults to opening, so a
+    caller that passes none is recorded as opening."""
+
+    def __init__(self, names: list[str | None], results: list[str | None]) -> None:
+        self.names: list[str | None] = names
+        self.results: list[str | None] = results
+        self.modes: list[str] = []
+        self.studios: list[str] = []
+
+    def ask_adapter_name(self, root: Path, hack_path: Path | None, first_answer: object,
+                         mode: str = OPENING_MODE) -> str | None:
+        self.modes.append(mode)
+        return self.names.pop(0) if self.names else None
+
+    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> str | None:
+        self.studios.append(name)
+        return self.results.pop(0) if self.results else None
+
+
+def _open_until_changed(root: Path, hack_path: Path | None, script: _ChangeScript) -> int:
+    run: Callable[..., int] = _from_launch("open_until_done")  # type: ignore[assignment]
+    code: int = run(root, hack_path, script.ask_adapter_name, script.run_studio)
+    return code
+
+
+def _the_change_result() -> str:
+    constant: str = _from_choice("CHANGE_ADAPTER")  # type: ignore[assignment]
+    return constant
+
+
+def _asking_to_change_adapter_asks_in_change_mode_and_runs_the_new_choice(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    changing: str = _the_change_result()
+    script: _ChangeScript = _ChangeScript(["fork", "vanilla"], [changing, None])
+    code: int = _open_until_changed(world.tree, world.claiming, script)
+    need(script.modes == [OPENING_MODE, CHANGE_MODE],
+         f"the question was asked in modes {script.modes!r}, not opening then change")
+    need(script.studios == ["fork", "vanilla"], f"the studio ran with {script.studios!r}")
+    need(code == 0, f"exit code {code}, not 0")
+
+
+def _a_studio_result_other_than_the_change_result_ends_the_loop(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    for result in (None, "closed-for-another-reason"):
+        script: _ChangeScript = _ChangeScript(["fork", "vanilla"], [result])
+        code: int = _open_until_changed(world.tree, world.claiming, script)
+        need(script.studios == ["fork"], f"after the result {result!r} the studio ran with {script.studios!r}")
+        need(CHANGE_MODE not in script.modes, f"after the result {result!r} the user was asked to change adapter")
+        need(code == 0, f"after the result {result!r} the exit code is {code}, not 0")
+
+
+def _cancelling_the_change_reopens_the_studio_with_the_previous_name(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    changing: str = _the_change_result()
+    script: _ChangeScript = _ChangeScript(["fork", None], [changing, None])
+    code: int = _open_until_changed(world.tree, world.claiming, script)
+    need(script.modes == [OPENING_MODE, CHANGE_MODE],
+         f"the question was asked in modes {script.modes!r}, not opening then change")
+    need(script.studios == ["fork", "fork"], f"the studio ran with {script.studios!r}, not fork twice")
+    need(code == 0, f"exit code {code}, not 0")
 
 
 # -- the command line still refuses a tree nobody claims ------------------------ #
@@ -742,16 +840,29 @@ CHECKS: list[tuple[str, Callable[[Path], None]]] = [
      _decide_does_not_ask_again_after_an_answer_is_saved),
 ]
 
+EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
+    ("25a. asking to change adapter asks in change mode, then runs the studio with the new choice",
+     _asking_to_change_adapter_asks_in_change_mode_and_runs_the_new_choice),
+    ("25b. any studio result but the change result ends the loop",
+     _a_studio_result_other_than_the_change_result_ends_the_loop),
+    ("25c. cancelling the change reopens the studio with the previous name",
+     _cancelling_the_change_reopens_the_studio_with_the_previous_name),
+]
+
 
 def main() -> int:
     for label, body in CHECKS:
         with tempfile.TemporaryDirectory() as scratch:
             scratch_dir: Path = Path(scratch)
             run_check(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
+    for label, body in EXPECTED:
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch_dir = Path(scratch)
+            expected_failure(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
     with tempfile.TemporaryDirectory() as scratch:
         scratch_dir = Path(scratch)
         _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
-    print(f"\n{TALLY.failed} failed")
+    print(f"\n{TALLY.expected} expected failure(s), {TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
