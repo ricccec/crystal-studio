@@ -18,17 +18,12 @@ emulator are neutral (`shared.make`, `shared.emulator`).
 
 from __future__ import annotations
 
-import datetime as dt
-import os
 import re
-from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from pret_toolkit.shared import make
-from pret_toolkit.shared.emulator import Emulator
-from pret_toolkit.shared.devtools import make_devtools_dir
 from pret_toolkit.shared.symfile import SymFile
 from crystal_studio_api import PlayError
+from ..vanilla import play as vanilla_play
 from ..vanilla.catalog import dims, labels_by_const, lines
 from . import savefile
 
@@ -38,37 +33,18 @@ from . import savefile
 #: redefines `NAME`/`EXTENSION`.
 _ASSIGN = re.compile(r"^\s*(NAME|MODIFIERS|VERSION|EXTENSION)\s*:?=\s*(.*?)\s*$")
 
-#: Polished, like stock, wants the `rgbds` on `PATH` (its `rgbdscheck.asm` sets a
-#: floor, not a pin). Clearing `RGBDS` drops any older toolchain a sibling in this
-#: family exports. A caller that knows the machine better can override it.
-_BUILD_ENV = {"RGBDS": ""}
 
-
-class Player:
+class Player(vanilla_play.Player):
     """Polished's :class:`crystal_studio_api.Plays`: `make` a polishedcrystal ROM, patch its
     save to stand on a map, open SameBoy. Holds the emulator across boots so a
-    second boot replaces the window rather than opening another."""
+    second boot replaces the window rather than opening another.
 
-    def __init__(self, root: Path) -> None:
-        self._root = root
-        self._emulator = Emulator()
+    Polished, like stock, wants the `rgbds` on `PATH`, so it builds in the
+    environment the stock player does."""
 
-    def targets(self) -> tuple[str, ...]:
+    @property
+    def rom_names(self) -> tuple[str, ...]:
         return _roms(self._root)
-
-    def keeps(self, line: str) -> bool:
-        """Whether a quiet build still shows this line — the shared grep."""
-        return make.is_build_problem(line)
-
-    def build(self, log: Callable[[str], None], *,
-              target: str | None = None, jobs: int | None = None,
-              env: Mapping[str, str] | None = None) -> bool:
-        target = self._target(target)
-        jobs = jobs if jobs is not None else (os.cpu_count() or 1)
-        if jobs < 1:
-            raise PlayError("you cannot run fewer than one job")
-        return make.run_make(self._root, target, log, jobs=jobs,
-                             env=env if env is not None else _BUILD_ENV)
 
     def boot(self, const: str, y: int, x: int, *,
              target: str | None = None, keep_people: bool = False) -> list[str]:
@@ -90,7 +66,7 @@ class Player:
                 f"{target} has no {sym.name} beside it — the studio patches the "
                 "save by symbol, so rebuild it with symbols.")
 
-        group, number, label, width, height = self._where(const)
+        group, number, label, width, height = self._where_with_size(const)
         template = rom.with_suffix(".sav")
         if not template.exists():
             raise PlayError(
@@ -130,7 +106,7 @@ class Player:
         target — we can't offer a catalog, but we can't prove it wrong either. The
         default is the plain build (`polishedcrystal-<VERSION>.gbc`).
         """
-        roms = _roms(self._root)
+        roms = self.rom_names
         if target is None:
             if not roms:
                 raise PlayError(
@@ -159,7 +135,7 @@ class Player:
         }
         return lambda group, map_id: rev.get((group, map_id))
 
-    def _where(self, const: str) -> tuple[int, int, str, int, int]:
+    def _where_with_size(self, const: str) -> tuple[int, int, str, int, int]:
         """The `(group, number, label, width, height)` a map constant names, from
         the same `map_constants.asm`/`blocks.asm` parse the reader draws the
         catalog with — so the boot and the map list can never disagree about which
@@ -175,16 +151,6 @@ class Player:
                 f"{const} has no map file in data/maps/blocks.asm — its block data "
                 "can't be found to rebuild the tiles.")
         return d.group, d.map_id, label, d.width, d.height
-
-    def _backup(self, template: Path) -> Path | None:
-        """Copy the save before overwriting it. Patching a save writes over the
-        player's actual game, so never do it without leaving the previous bytes
-        somewhere to be put back."""
-        d = make_devtools_dir(self._root, "sav-backups")
-        ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        dest = d / f"{template.stem}-{ts}.sav"
-        dest.write_bytes(template.read_bytes())
-        return dest
 
 
 def _roms(root: Path) -> tuple[str, ...]:

@@ -35,7 +35,8 @@ from . import catalog, savefile
 _ROMS = re.compile(r"^\s*roms\s*:=")
 
 #: Vanilla's *default* toolchain, and only the default — a caller may override it
-#: (see :meth:`Player.build`). A stock pokecrystal wants rgbds v1.0.0 or newer (its
+#: (see :meth:`Player.build`), and a derived player changes it through
+#: :attr:`Player.build_environment`. A stock pokecrystal wants rgbds v1.0.0 or newer (its
 #: `rgbdscheck.asm` fails the build otherwise), and pins none itself: clearing
 #: `RGBDS` means "use the `rgbds` on `PATH`", which is portable to any set-up
 #: pokecrystal machine. It is written as a clear rather than a bare `{}` because
@@ -53,8 +54,22 @@ class Player:
         self._root = root
         self._emulator = Emulator()
 
-    def targets(self) -> tuple[str, ...]:
+    @property
+    def rom_names(self) -> tuple[str, ...]:
+        """The ROMs this tree builds, in the order `make` lists them."""
         return _roms(self._root)
+
+    @property
+    def build_environment(self) -> Mapping[str, str]:
+        """The environment `make` runs in when the caller names none."""
+        return _BUILD_ENV
+
+    def load_save(self, path: Path) -> savefile.Save:
+        """The save at `path`, in this tree's save layout."""
+        return savefile.Save.load(path)
+
+    def targets(self) -> tuple[str, ...]:
+        return self.rom_names
 
     def keeps(self, line: str) -> bool:
         """Whether a quiet build still shows this line — the shared grep."""
@@ -67,10 +82,10 @@ class Player:
         jobs = jobs if jobs is not None else (os.cpu_count() or 1)
         if jobs < 1:
             raise PlayError("you cannot run fewer than one job")
-        # `env=None` means "vanilla's declared default"; a caller that knows the
-        # machine's toolchain better than `_BUILD_ENV` does can override it.
+        # `env=None` means "the player's declared default"; a caller that knows the
+        # machine's toolchain better than `build_environment` does can override it.
         return make.run_make(self._root, target, log, jobs=jobs,
-                             env=env if env is not None else _BUILD_ENV)
+                             env=env if env is not None else self.build_environment)
 
     def boot(self, const: str, y: int, x: int, *,
              target: str | None = None, keep_people: bool = False) -> list[str]:
@@ -102,7 +117,7 @@ class Player:
                 "until then.")
 
         try:
-            save = savefile.Save.load(template)
+            save = self.load_save(template)
             syms = SymFile.load(sym)
             if not save.looks_real(syms):
                 raise PlayError(
@@ -131,7 +146,7 @@ class Player:
         tree mid-edit), we don't reject — we can't offer a catalog, but we also
         can't prove a caller's target wrong, so we trust it. The default is the
         first ROM the `Makefile` lists, which is the plain build."""
-        roms = _roms(self._root)
+        roms = self.rom_names
         if target is None:
             if not roms:
                 raise PlayError(

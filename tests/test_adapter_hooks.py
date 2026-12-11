@@ -28,9 +28,7 @@ trees that hold the pinned engine files.
 The family player's facts (the ROM names, the environment `make` runs in and
 the way a save is loaded) are hooks too: a player subclass overrides them over a
 scratch Makefile tree, `make` is replaced by a recorder for the length of one
-call, and no game tree is ever built. A hook that is not built yet is an
-expected failure: it prints its offenders, and the suite fails the moment one
-of them passes."""
+call, and no game tree is ever built."""
 
 from __future__ import annotations
 
@@ -149,27 +147,12 @@ SCRATCH_JOBS = 1
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
-
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -1259,7 +1242,7 @@ class CustomSavePlayer(vanilla_play.Player):
         raise SaveHookReached(path)
 
 
-def write_player_tree(root: Path, const: str, pinned: Path) -> Path:
+def write_player_tree(root: Path, pinned: Path) -> Path:
     """A scratch tree: a Makefile listing `STOCK_ROMS`, the pinned map constants,
     and a stock ROM, symbol file and save of junk bytes."""
     (root / "constants").mkdir(parents=True)
@@ -1321,21 +1304,21 @@ def find_wrong_names(player: vanilla_play.Player, names: tuple[str, ...]) -> lis
 def test_player_targets_follow_its_rom_names() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
-        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        root: Path = write_player_tree(Path(scratch) / "tree", pinned)
         stock: vanilla_play.Player = vanilla_play.Player(root)
         custom: CustomRomsPlayer = CustomRomsPlayer(root)
         stock_offences: list[str] = find_wrong_names(stock, STOCK_ROMS)
         custom_offences: list[str] = find_wrong_names(custom, CUSTOM_ROMS)
     check("the stock player offers the ROMs its Makefile lists", not stock_offences,
           ", ".join(stock_offences))
-    expect_failure("a player that overrides rom_names offers those names as its targets",
-                   custom_offences)
+    check("a player that overrides rom_names offers those names as its targets",
+          not custom_offences, "; ".join(custom_offences))
 
 
 def test_player_default_target_follows_its_rom_names() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
-        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        root: Path = write_player_tree(Path(scratch) / "tree", pinned)
         stock_default: str = ask_default_target(vanilla_play.Player(root))
         custom_default: str = ask_default_target(CustomRomsPlayer(root))
     check("the stock player's default target is the first ROM its Makefile lists",
@@ -1344,14 +1327,14 @@ def test_player_default_target_follows_its_rom_names() -> None:
     if custom_default != CUSTOM_ROMS[0]:
         offences.append(f"the default target is {custom_default!r}, not the first "
                         f"overridden name {CUSTOM_ROMS[0]!r}")
-    expect_failure("a player that overrides rom_names takes the first of them as its "
-                   "default target", offences)
+    check("a player that overrides rom_names takes the first of them as its "
+          "default target", not offences, "; ".join(offences))
 
 
 def test_player_build_follows_its_build_environment() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
-        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        root: Path = write_player_tree(Path(scratch) / "tree", pinned)
         stock_seen: Mapping[str, str] = record_build_environment(
             vanilla_play.Player(root), None)
         caller_seen: Mapping[str, str] = record_build_environment(
@@ -1366,14 +1349,14 @@ def test_player_build_follows_its_build_environment() -> None:
     if dict(custom_seen) != CUSTOM_BUILD_ENVIRONMENT:
         offences.append(f"make ran with {dict(custom_seen)}, not the overridden "
                         f"{CUSTOM_BUILD_ENVIRONMENT}")
-    expect_failure("a player that overrides build_environment runs make in it when "
-                   "the caller names none", offences)
+    check("a player that overrides build_environment runs make in it when "
+          "the caller names none", not offences, "; ".join(offences))
 
 
 def test_player_boot_loads_its_save_through_its_hook() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
-        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        root: Path = write_player_tree(Path(scratch) / "tree", pinned)
         template: Path = (root / STOCK_ROMS[0]).with_suffix(".sav")
         stock_refusal: Exception | None = None
         try:
@@ -1385,15 +1368,15 @@ def test_player_boot_loads_its_save_through_its_hook() -> None:
     offences: list[str] = []
     if loaded != template:
         offences.append(f"boot handed the player's load_save {loaded}, not {template}")
-    expect_failure("a player that overrides load_save loads the template save through it",
-                   offences)
+    check("a player that overrides load_save loads the template save through it",
+          not offences, "; ".join(offences))
 
 
 def test_polished_player_is_a_subclass_of_the_vanilla_player() -> None:
     offences: list[str] = []
     if not issubclass(polished_play.Player, vanilla_play.Player):
         offences.append("polished's Player is its own class, not a subclass of vanilla's")
-    expect_failure("polished's player derives from vanilla's", offences)
+    check("polished's player derives from vanilla's", not offences, "; ".join(offences))
 
 
 def main() -> int:
@@ -1427,8 +1410,6 @@ def main() -> int:
     test_player_boot_loads_its_save_through_its_hook()
     test_polished_player_is_a_subclass_of_the_vanilla_player()
     print()
-    if Tally.still_expected_to_fail:
-        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1
