@@ -32,7 +32,7 @@ from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_hacks.polished import actions as pa  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as fa  # noqa: E402
 from crystal_studio_hacks.vanilla import eventblock as eb  # noqa: E402
-from crystal_studio_hacks.vanilla.read import label_of  # noqa: E402
+from crystal_studio_hacks.vanilla.catalog import labels_by_const  # noqa: E402
 from crystal_studio_api import ActionError  # noqa: E402
 from pret_toolkit.asmedit import blocks as B  # noqa: E402
 
@@ -153,7 +153,7 @@ def test_real() -> None:
     add = fa.VANILLA_ADDERS["object"][0]
     ok = refused = 0
     trouble: list[str] = []
-    for const, label in sorted(label_of(VANILLA).items()):
+    for const, label in sorted(labels_by_const(VANILLA).items()):
         try:
             result = add(const, y="1", x="1", item="HP_UP").run(VANILLA)
         except ActionError as exc:

@@ -27,6 +27,6 @@ from .context import FamilyLintContext
 
 def build(root: Path) -> FamilyLintContext:
     """Vanilla's family linter: its own width reader over the shared rules."""
-    from ..read import label_of
-    return FamilyLintContext(root, metrics.load, dict(label_of(root)),
+    from ..catalog import labels_by_const
+    return FamilyLintContext(root, metrics.load, dict(labels_by_const(root)),
                              metrics.ENGINE_FILES)

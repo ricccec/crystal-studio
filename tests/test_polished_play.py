@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_hacks.polished import mapread, objects, savefile  # noqa: E402
-from crystal_studio_hacks.vanilla.read import dims, label_of  # noqa: E402
+from crystal_studio_hacks.vanilla.catalog import dims, labels_by_const  # noqa: E402
 from pret_toolkit.shared.overworld import blockdata  # noqa: E402
 from pret_toolkit.shared.symfile import SymFile  # noqa: E402
 
@@ -63,7 +63,7 @@ def test_screen_save_from_rom() -> None:
     rom = ROM.read_bytes()
     syms = SymFile.load(SYM)
     d = dims(POLISHED)
-    labels = label_of(POLISHED)
+    labels = labels_by_const(POLISHED)
 
     checked = 0
     trouble: list[str] = []
@@ -308,7 +308,7 @@ def _resolver():
     """A `(group, map_id) -> (label, width, height) | None` over the map catalog,
     as `play._neighbour_resolver` builds for the boot."""
     d = dims(POLISHED)
-    labels = label_of(POLISHED)
+    labels = labels_by_const(POLISHED)
     rev = {(dim.group, dim.map_id): (labels[c], dim.width, dim.height)
            for c, dim in d.items() if c in labels}
     return lambda g, m: rev.get((g, m))
@@ -316,7 +316,7 @@ def _resolver():
 
 def _map(const: str) -> tuple[int, int, str, int, int]:
     d = dims(POLISHED)[const]
-    return d.group, d.map_id, label_of(POLISHED)[const], d.width, d.height
+    return d.group, d.map_id, labels_by_const(POLISHED)[const], d.width, d.height
 
 
 def _primary_ok(save: savefile.Save, syms: SymFile) -> bool:

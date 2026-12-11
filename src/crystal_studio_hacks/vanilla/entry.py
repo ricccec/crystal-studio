@@ -82,8 +82,8 @@ class Entry(Action):
         comes from the catalog rather than from the form: you picked a map, and
         the file it lives in is the tree's business, not a string anybody
         typed."""
-        from .read import label_of
-        label = label_of(root).get(self.map)
+        from .catalog import labels_by_const
+        label = labels_by_const(root).get(self.map)
         if label is None:
             raise ActionError(f"{self.map} is not a map in this tree.")
         return root / f"maps/{label}.asm", label

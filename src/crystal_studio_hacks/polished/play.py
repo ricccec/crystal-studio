@@ -29,7 +29,7 @@ from pret_toolkit.shared.emulator import Emulator
 from pret_toolkit.shared.devtools import make_devtools_dir
 from pret_toolkit.shared.symfile import SymFile
 from crystal_studio_api import PlayError
-from ..vanilla.read import dims, label_of, lines
+from ..vanilla.catalog import dims, labels_by_const, lines
 from . import savefile
 
 #: The `Makefile` assignments that name the default ROM: `<NAME><MODIFIERS>-<VERSION>.<EXTENSION>`.
@@ -151,7 +151,7 @@ class Player:
         map with no attributes entry (no label) can't be a neighbour and is left out.
         """
         by_const = dims(self._root)
-        labels = label_of(self._root)
+        labels = labels_by_const(self._root)
         rev = {
             (d.group, d.map_id): (labels[const], d.width, d.height)
             for const, d in by_const.items()
@@ -169,7 +169,7 @@ class Player:
             raise PlayError(
                 f"{const} is not in constants/map_constants.asm — there is no map "
                 "by that name to stand on.")
-        label = label_of(self._root).get(const)
+        label = labels_by_const(self._root).get(const)
         if label is None:
             raise PlayError(
                 f"{const} has no map file in data/maps/blocks.asm — its block data "

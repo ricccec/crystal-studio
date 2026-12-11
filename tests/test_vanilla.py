@@ -1266,15 +1266,15 @@ def test_shared_blocks_refuse(tmp: Path) -> None:
     root = _fixture(tmp / "shared")
     (root / "data/maps/blocks.asm").write_text(
         'TownA_Blocks:\nHouseA_Blocks:\n\tINCBIN "maps/TownA.blk"\n')
-    from crystal_studio_hacks.vanilla import read as r
-    r._blk.cache_clear()
+    from crystal_studio_hacks.vanilla import catalog
+    catalog.blk.cache_clear()
     try:
         MR.resize(root, "TOWN_A", "bottom", "grow", 1, dialect=VANILLA)
         check("a shared grid refuses the whole resize", False)
     except MR.EditError as exc:
         check("a shared grid refuses the whole resize, naming the twin",
               "shared with HouseA" in str(exc), str(exc)[:70])
-    r._blk.cache_clear()
+    catalog.blk.cache_clear()
 
 
 def test_real_resize(name: str, dialect) -> None:
@@ -1290,13 +1290,13 @@ def test_real_resize(name: str, dialect) -> None:
         print(f"\n({name} not checked out — skipping)")
         return
     print(f"\nevery {name} map, against both readings of its dimension line")
-    from crystal_studio_hacks.vanilla import read as r
+    from crystal_studio_hacks.vanilla import catalog
     from pret_toolkit.asmedit.mapresize import MapShape
 
     flipped = MapShape(dialect.shape.path, dialect.shape.macro, height_first=True)
     fits = flips = maps = 0
     resizable = shared = 0
-    for const, label in r.label_of(root).items():
+    for const, label in catalog.labels_by_const(root).items():
         try:
             h, w = dialect.shape.read(root, const)
         except Exception:

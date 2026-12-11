@@ -17,6 +17,6 @@ from . import metrics
 
 def build(root: Path) -> FamilyLintContext:
     """Polished's family linter: its n-gram width reader over the shared rules."""
-    from ..vanilla.read import label_of
-    return FamilyLintContext(root, metrics.load, dict(label_of(root)),
+    from ..vanilla.catalog import labels_by_const
+    return FamilyLintContext(root, metrics.load, dict(labels_by_const(root)),
                              metrics.ENGINE_FILES)

@@ -341,8 +341,8 @@ class EditText(Action):
         return f"reword {self.text('label')}"
 
     def run(self, root: Path) -> Result:
-        from .read import label_of
-        label = label_of(root).get(self.map)
+        from .catalog import labels_by_const
+        label = labels_by_const(root).get(self.map)
         if label is None:
             raise ActionError(f"{self.map} is not a map in this tree.")
         if not self.text("at"):

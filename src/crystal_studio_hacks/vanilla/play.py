@@ -28,7 +28,7 @@ from pret_toolkit.shared.emulator import Emulator
 from pret_toolkit.shared.devtools import make_devtools_dir
 from pret_toolkit.shared.symfile import SymFile
 from crystal_studio_api import PlayError
-from . import read, savefile
+from . import catalog, savefile
 
 #: The line in the `Makefile` that opens the list of ROMs `make` knows how to
 #: build. What follows is a backslash-continued run of `*.gbc` names.
@@ -146,7 +146,7 @@ class Player:
         """The `(group, number)` a map constant names, from the same
         `map_constants.asm` parse the reader draws the catalog with — so the
         boot and the map list can never disagree about which map this is."""
-        d = read.dims(self._root).get(const)
+        d = catalog.dims(self._root).get(const)
         if d is None:
             raise PlayError(
                 f"{const} is not in constants/map_constants.asm — there is no map "
@@ -184,7 +184,7 @@ def _roms(root: Path) -> tuple[str, ...]:
     """
     out: list[str] = []
     collecting = False
-    for raw in read.lines(root / "Makefile"):
+    for raw in catalog.lines(root / "Makefile"):
         if _ROMS.match(raw):
             collecting = True
         if collecting:

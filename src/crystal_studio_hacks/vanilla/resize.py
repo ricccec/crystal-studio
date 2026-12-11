@@ -17,7 +17,7 @@ One dialect serves both trees, forked on two things the mount declares: the
 anchor a map file opens with, and **where a map's blocks are indexed** — the
 two trees do not spell the block label the same way (`<Label>_Blocks:` against
 `<Label>_BlockData:`) and do not organise `data/maps/blocks.asm` the same way,
-so each read adapter already owns a `_blk` and the dialect is handed the right
+so each read adapter already owns a `blk` and the dialect is handed the right
 one rather than guessing from the anchor, which does not imply it.
 
 That fork is load-bearing in a second way. Both trees let several maps stack
@@ -31,6 +31,7 @@ case rather than a guard on an edge.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from crystal_studio_api import Action, ActionError, Field, Result
@@ -38,7 +39,7 @@ from pret_toolkit.shared.edits import Edit
 from pret_toolkit.asmedit import mapresize
 from pret_toolkit.asmedit.mapresize import MapShape, Standing
 from pret_toolkit.asmedit.editvocab import EditError
-from . import read as r
+from . import catalog
 from . import eventblock as eb
 
 #: `map_const NAME, W, H` — width first. Measured, not assumed: PlayersHouse1F
@@ -55,13 +56,14 @@ class FamilyResize:
 
     shape = SHAPE
 
-    def __init__(self, anchor: str = "_MapEvents", blk_index=None) -> None:
+    def __init__(self, anchor: str = "_MapEvents",
+                 blk_index: Callable[[Path], dict[str, str]] | None = None) -> None:
         self.anchor = anchor
         #: `label -> the blocks file its INCBIN names`, this tree's own.
-        self.blk_index = blk_index or r._blk
+        self.blk_index = blk_index or catalog.blk
 
     def label_of(self, root: Path, const: str) -> str:
-        label = r.label_of(root).get(const)
+        label = catalog.labels_by_const(root).get(const)
         if label is None:
             raise EditError(
                 f"{const} has no map in data/maps/maps.asm — wire the map first")
@@ -101,7 +103,7 @@ class FamilyResize:
         return data[:need]
 
     def border_block(self, root: Path, label: str) -> str:
-        a = r.attrs(root).get(label)
+        a = catalog.attrs(root).get(label)
         if a is None or not a.border:
             raise EditError(
                 f"{label} has no border block in data/maps/attributes.asm — "
@@ -109,7 +111,7 @@ class FamilyResize:
         return a.border
 
     def connections(self, root: Path, label: str) -> int:
-        a = r.attrs(root).get(label)
+        a = catalog.attrs(root).get(label)
         return len(a.connections) if a else 0
 
     def standing(self, root: Path, label: str) -> list[Standing]:
@@ -157,7 +159,7 @@ def _int(args: list[str], i: int) -> int | None:
         return None
 
 
-VANILLA = FamilyResize("_MapEvents", r._blk)
+VANILLA = FamilyResize("_MapEvents", catalog.blk)
 
 
 class ResizeMap(Action):

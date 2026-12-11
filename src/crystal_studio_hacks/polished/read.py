@@ -20,7 +20,7 @@ from pathlib import Path
 import crystal_studio_api as contract
 from crystal_studio_api import ActionError
 from ..vanilla import measures
-from ..vanilla.read import attrs, dims, label_of, lines
+from ..vanilla.catalog import attrs, dims, labels_by_const, lines
 from . import events, metrics, swatches
 
 _MAP = re.compile(r"^\s*map\s+(\w+)\s*,\s*(.+)")
@@ -47,11 +47,11 @@ class Reader:
         return {label: a.const for label, a in attrs(self.root).items()}
 
     def parses(self, const: str) -> bool:
-        label = label_of(self.root).get(const)
+        label = labels_by_const(self.root).get(const)
         return label is not None and (self.root / f"maps/{label}.asm").exists()
 
     def connections(self, const: str) -> list[contract.Link]:
-        label = label_of(self.root).get(const)
+        label = labels_by_const(self.root).get(const)
         a = attrs(self.root).get(label or "")
         return [contract.Link(direction=d, target=target, offset=offset)
                 for d, target, offset in (a.connections if a else [])]
