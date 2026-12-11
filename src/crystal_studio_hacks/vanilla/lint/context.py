@@ -7,23 +7,24 @@ which rules sit behind them. Prism's runs every rule it has; this one runs the
 two overflow rules and nothing else, and the session cannot tell the difference,
 which is the whole point of the capability living on the context.
 
-It is deliberately tree-agnostic below the width reader: the box, the dialogue
-parse and the rules are the same for every family tree, so it is handed its
-`Metrics` and its map catalog rather than reaching for either. `build` wires the
-vanilla ones; a polished build will pass polished's n-gram `Metrics` and reuse
-everything else here.
+It is tree-agnostic below three hooks: the box, the dialogue parse and the rules
+are the same for every family tree, so a derived tree overrides only
+`load_text_metrics`, `engine_files` and `locate_map_file` and reuses everything
+else here.
 """
 
 from __future__ import annotations
 
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Iterable
 
 from crystal_studio_api import Diagnostic
 from crystal_studio_api.suppressions import apply_suppressions
 from .. import box
 from ..box import Box
+from ..catalog import MAP_FOLDER
+from .. import metrics as _metrics
 from ..metrics import Metrics, engine_is_readable
 from . import dialogue, rules
 
@@ -34,30 +35,36 @@ if TYPE_CHECKING:
 class FamilyLintContext:
     """One family tree, in the shape the text rules ask about.
 
-    `labels` is const -> map label; `load_metrics` builds the tree's own width
-    reader when first asked — deferred so mounting a tree whose engine files are
-    mid-edit or absent does not fail; the linter degrades to silence instead.
+    `labels` is const -> map label. The width reader is built when first asked,
+    so mounting a tree whose engine files are mid-edit or absent does not fail;
+    the linter degrades to silence instead. The hooks are what forks per tree:
     `engine_files` is the set of files the box, the charmap and the widths are
-    read from; it is engine-specific data the caller declares, because the file
-    the widths come from is exactly what forks — vanilla reads `home/text.asm`,
-    polished reads its n-gram table — so the guard cannot name one tree's file.
+    read from, `load_text_metrics` builds the width reader, and
+    `locate_map_file` says where a map's file lives, relative to the repo.
     The text of each map is parsed lazily and cached, so linting the repo parses
     each file once and asking about one map does not pay for the rest.
     """
 
-    def __init__(self, root: Path, load_metrics: Callable[[Path], Metrics],
-                 labels: dict[str, str], engine_files: tuple[str, ...]) -> None:
+    def __init__(self, root: Path, labels: dict[str, str]) -> None:
         self.root = root
-        self._load_metrics = load_metrics
         self._labels = labels
-        self._engine_files = engine_files
         self._text: dict[str, list[_dialogue.Block]] = {}
         self._source: dict[str, list[str]] = {}
         self._rel: dict[Path, str] = {}
 
+    @property
+    def engine_files(self) -> tuple[str, ...]:
+        return _metrics.ENGINE_FILES
+
+    def load_text_metrics(self) -> Metrics:
+        return _metrics.load(self.root)
+
+    def locate_map_file(self, label: str) -> Path:
+        return Path(MAP_FOLDER) / f"{label}.asm"
+
     @cached_property
     def metrics(self) -> Metrics:
-        return self._load_metrics(self.root)
+        return self.load_text_metrics()
 
     # -- the lint capability ------------------------------------------------- #
     def lint(self) -> list[Diagnostic]:
@@ -70,7 +77,7 @@ class FamilyLintContext:
         mid-edit, or a fixture that is only a few maps — cannot be measured, so
         the lint degrades to silence rather than crashing on the first
         `read_text`, the way the seam says an absent capability must."""
-        if not engine_is_readable(self.root, self._engine_files):
+        if not engine_is_readable(self.root, self.engine_files):
             return []
         found: list[Diagnostic] = []
         for rule in rules.ALL:
@@ -84,7 +91,7 @@ class FamilyLintContext:
         that map's own file, so this is just: does the finding sit in it? — there
         is no shared cross-map file for overflow the way connections have one."""
         label = self._labels.get(only, only)
-        return d.path == f"maps/{label}.asm"
+        return d.path == str(self.locate_map_file(label))
 
     def source_lines(self, rel: str) -> list[str]:
         """One file's lines, by repo-relative path, cached — what a suppression
@@ -94,15 +101,16 @@ class FamilyLintContext:
             self._source[rel] = path.read_text().split("\n") if path.is_file() else []
         return self._source[rel]
 
-    def invalidate(self, paths) -> None:
+    def invalidate(self, paths: Iterable[str]) -> None:
         """Forget what these files told us, so the next lint sees the tree as it
         now is. Repo-relative paths; called after an edit lands."""
         by_stem = {label: const for const, label in self._labels.items()}
         for rel in paths:
             self._source.pop(rel, None)
-            if rel.startswith("maps/") and rel.endswith(".asm"):
-                if const := by_stem.get(Path(rel).stem):
-                    self._text.pop(const, None)
+            label: str = Path(rel).stem
+            const: str | None = by_stem.get(label)
+            if const and Path(rel) == self.locate_map_file(label):
+                self._text.pop(const, None)
 
     # -- what the rules read -------------------------------------------------- #
     @property
@@ -114,7 +122,7 @@ class FamilyLintContext:
         """const -> map file, for every map whose asm exists on disk."""
         out: dict[str, Path] = {}
         for const, label in self._labels.items():
-            path = self.root / "maps" / f"{label}.asm"
+            path = self.root / self.locate_map_file(label)
             if path.exists():
                 out[const] = path
         return out

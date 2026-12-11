@@ -23,12 +23,7 @@ and the derived hack's writer is a subclass of the base one.
 
 The family linter is asserted the same way: a context subclass that overrides
 the file list, the width reader or the place a map's file lives, over scratch
-trees that hold the pinned engine files.
-
-An expected failure is a check that still fails today: it prints its offenders,
-and turns into a failure of the suite the moment it has none, so that whoever
-makes it pass replaces it by a plain `check()`.
-"""
+trees that hold the pinned engine files."""
 
 from __future__ import annotations
 
@@ -127,33 +122,18 @@ WIDENED_TOKEN = "H"
 WIDENED_TILES = 40
 MISSING_ENGINE_FILE = "constants/not-built-yet.asm"
 TEXT_WIDTH_CODE = "text-width"
-LINT_CONTEXT_PARAMETERS = ["root", "labels"]
+LINT_LABELS: dict[str, str] = {CONST: LABEL}
 OTHER_CONST = "SOMEWHERE_ELSE"
 
 
 class Tally:
     failed = 0
-    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
-
-
-def expect_failure(label: str, offences: list[str]) -> None:
-    """A strict expected failure: red while `offences` is not empty, and a
-    failure of the suite the moment it is empty."""
-    if offences:
-        Tally.still_expected_to_fail += 1
-        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
-        for offence in offences:
-            print(f"            {offence}")
-        return
-    Tally.failed += 1
-    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
-          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -1120,41 +1100,21 @@ def write_lint_tree(pinned: Path, into: Path, folder: str, line: str) -> Path:
     return into
 
 
-def find_wrong_lint_signature() -> list[str]:
-    names: list[str] = list(inspect.signature(FamilyLintContext).parameters)
-    if names == LINT_CONTEXT_PARAMETERS:
-        return []
-    return [f"FamilyLintContext({', '.join(names)}) is not "
-            f"FamilyLintContext({', '.join(LINT_CONTEXT_PARAMETERS)})"]
-
-
-def build_lint_context(context_class: type[FamilyLintContext], root: Path) -> FamilyLintContext:
-    """Built from the root and the labels alone, as the hooks' tests assume."""
-    labels: dict[str, str] = {CONST: LABEL}
-    construct: Callable[..., FamilyLintContext] = cast(
-        Callable[..., FamilyLintContext], context_class)
-    return construct(root, labels)
-
-
 def test_lint_reads_the_widths_its_hook_returns() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
         root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, MEASURED_TEXT)
         stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
         stock_width: int | None = metrics.load(root).width.get(WIDENED_TOKEN)
-        offences: list[str] = find_wrong_lint_signature()
-        if not offences:
-            widened: FamilyLintContext = build_lint_context(WidenedLintContext, root)
-            found: list[contract.Diagnostic] = widened.lint()
-            if not [d for d in found if d.code == TEXT_WIDTH_CODE]:
-                offences.append(f"lint() of {MEASURED_TEXT!r} found {len(found)} finding(s) "
-                                f"with a reader that prints {WIDENED_TOKEN!r} as "
-                                f"{WIDENED_TILES} tiles: it read the tree's own widths")
+        widened: FamilyLintContext = WidenedLintContext(root, LINT_LABELS)
+        found: list[contract.Diagnostic] = widened.lint()
     check("the stock widths fit a short line and give it no findings",
           not stock_found and stock_width is None,
           f"{len(stock_found)} finding(s), {WIDENED_TOKEN!r} width {stock_width}")
-    expect_failure("a linter that overrides load_text_metrics measures with the "
-                   "widths it returns", offences)
+    check("a linter that overrides load_text_metrics measures with the widths it returns",
+          [d.code for d in found] == [TEXT_WIDTH_CODE],
+          f"{len(found)} finding(s) of {MEASURED_TEXT!r} with {WIDENED_TOKEN!r} as "
+          f"{WIDENED_TILES} tiles")
 
 
 def test_lint_is_silent_when_its_engine_files_are_missing() -> None:
@@ -1162,19 +1122,14 @@ def test_lint_is_silent_when_its_engine_files_are_missing() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, TOO_WIDE_LINE)
         stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
-        offences: list[str] = find_wrong_lint_signature()
-        if not offences:
-            missing: FamilyLintContext = build_lint_context(MissingEngineLintContext, root)
-            found: list[contract.Diagnostic] = missing.lint()
-            if found:
-                offences.append(f"lint() found {len(found)} finding(s) in a tree whose "
-                                f"overridden engine_files names {MISSING_ENGINE_FILE}, "
-                                f"which is not on disk")
+        missing: FamilyLintContext = MissingEngineLintContext(root, LINT_LABELS)
+        found: list[contract.Diagnostic] = missing.lint()
     check("the stock linter reports the overflow of a line one tile too wide",
           [d.code for d in stock_found] == [TEXT_WIDTH_CODE],
           ", ".join(d.code for d in stock_found))
-    expect_failure("a linter that overrides engine_files returns nothing while "
-                   "any file it names is unreadable", offences)
+    check("a linter that overrides engine_files returns nothing while any file it "
+          "names is unreadable", not found,
+          f"{len(found)} finding(s) with {MISSING_ENGINE_FILE} not on disk")
 
 
 def find_lint_flow_offences(context: FamilyLintContext, root: Path, folder: str) -> list[str]:
@@ -1195,8 +1150,7 @@ def find_lint_flow_offences(context: FamilyLintContext, root: Path, folder: str)
     if context.mentions(diagnostics[0], OTHER_CONST):
         found.append(f"mentions() says the finding in {file_path} is about {OTHER_CONST}")
     write_lint_map(root, folder, MEASURED_TEXT)
-    invalidate: Callable[[list[str]], None] = getattr(context, "invalidate")
-    invalidate([file_path])
+    context.invalidate([file_path])
     stale: list[contract.Diagnostic] = context.lint()
     if stale:
         found.append(f"lint() still reports {len(stale)} finding(s) after "
@@ -1213,14 +1167,13 @@ def test_lint_follows_an_overridden_map_file_location() -> None:
             pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER, TOO_WIDE_LINE)
         stock_offences: list[str] = find_lint_flow_offences(
             vanilla_lint.build(stock_root), stock_root, STOCK_FOLDER)
-        rooms_offences: list[str] = find_wrong_lint_signature()
-        if not rooms_offences:
-            rooms: FamilyLintContext = build_lint_context(RoomsLintContext, rooms_root)
-            rooms_offences = find_lint_flow_offences(rooms, rooms_root, RENAMED_FOLDER)
+        rooms: FamilyLintContext = RoomsLintContext(rooms_root, LINT_LABELS)
+        rooms_offences: list[str] = find_lint_flow_offences(rooms, rooms_root, RENAMED_FOLDER)
     check("the stock linter finds, places, attributes and forgets a map's finding "
           "under maps/", not stock_offences, ", ".join(stock_offences))
-    expect_failure("a linter that overrides locate_map_file reads, reports, attributes "
-                   "and invalidates a map's file where it says", rooms_offences)
+    check("a linter that overrides locate_map_file reads, reports, attributes "
+          "and invalidates a map's file where it says", not rooms_offences,
+          ", ".join(rooms_offences))
 
 
 def test_polished_lint_is_a_subclass_of_the_family_linter() -> None:
@@ -1233,12 +1186,8 @@ def test_polished_lint_is_a_subclass_of_the_family_linter() -> None:
           polished.metrics is polished_metrics.load(pinned))
     check("vanilla's linter is a family linter",
           FamilyLintContext in type(vanilla).__mro__)
-    offences: list[str] = []
-    if type(polished) is FamilyLintContext:
-        offences.append("polished's linter is a bare FamilyLintContext built with "
-                        "positional functions")
-    expect_failure("polished's linter is an instance of a subclass of the family "
-                   "linter, not the base itself", offences)
+    check("polished's linter is an instance of a subclass of the family linter, "
+          "not the base itself", type(polished) is not FamilyLintContext)
 
 
 def main() -> int:
@@ -1267,8 +1216,6 @@ def main() -> int:
     test_lint_follows_an_overridden_map_file_location()
     test_polished_lint_is_a_subclass_of_the_family_linter()
     print()
-    if Tally.still_expected_to_fail:
-        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1

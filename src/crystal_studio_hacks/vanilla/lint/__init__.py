@@ -2,10 +2,9 @@
 
 A `FamilyLintContext` that satisfies the seam's `Lints` — the first non-`None`
 `ctx` a family tree carries. Everything here is shared across family trees except
-the width `Metrics`, which is engine-specific; `build` wires vanilla's. Polished
-imports this package the way it imports vanilla's read mechanics and supplies its
-own `Metrics`, forking that one reader and reusing the box, the parse and the
-rules unchanged.
+what the context's hooks name (the width reader, the engine files, where a map's
+file lives); `build` makes vanilla's. Polished subclasses the context and
+overrides those hooks, reusing the box, the parse and the rules unchanged.
 
 The box (`..box`), the parse (`..dialogue`), the charmap (`..charmap`) and the
 widths (`..metrics`) all sit *outside* this package on purpose, and each moved out
@@ -21,12 +20,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import metrics
 from .context import FamilyLintContext
 
 
 def build(root: Path) -> FamilyLintContext:
     """Vanilla's family linter: its own width reader over the shared rules."""
     from ..catalog import labels_by_const
-    return FamilyLintContext(root, metrics.load, dict(labels_by_const(root)),
-                             metrics.ENGINE_FILES)
+    labels: dict[str, str] = dict(labels_by_const(root))
+    return FamilyLintContext(root, labels)
