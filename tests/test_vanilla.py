@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_api import mount as hackmount  # noqa: E402
 from pret_toolkit.shared.coords import Tile  # noqa: E402
+from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 import crystal_studio_api as contract  # noqa: E402
 from crystal_studio import tables  # noqa: E402
 from crystal_studio.session import Session, SessionError  # noqa: E402
@@ -582,7 +583,7 @@ def test_warp_deletion_crosses(root: Path) -> None:
     is a record rather than a constant.
     """
     print("\ndeleting a warp: the renumber crosses, the door goes nowhere, two refuse")
-    from crystal_studio_hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import removal as VR
     from crystal_studio_hacks.polished import write as PW
     from pret_toolkit.asmedit import warpdel
 
@@ -590,15 +591,15 @@ def test_warp_deletion_crosses(root: Path) -> None:
     town = root / "maps/TownA.asm"
     before_house, before_town = house.read_text(), town.read_text()
 
-    def refuse(index: int, grammar=VW.WARPS) -> str:
+    def refuse(index: int, grammar: WarpGrammar = VR.WARPS) -> str:
         try:
-            VW.delete_warp(root, "TownA", "TOWN_A", index, grammar=grammar)
+            VR.delete_warp(root, "TownA", "TOWN_A", index, grammar=grammar)
             return ""
         except warpdel.WarpDelError as exc:
             return str(exc)
 
     # -- the clean renumber: nothing names #2, so all three macros just move --- #
-    d = VW.delete_warp(root, "TownA", "TOWN_A", 1)
+    d = VR.delete_warp(root, "TownA", "TOWN_A", 1)
     text = next(e.new_text for e in d.changes if e.path == "maps/HouseA.asm")
     check("a warp_event that counted past the hole comes back one",
           "warp_event  2,  1, TOWN_A, 2" in text, _warp_lines(text))
@@ -623,7 +624,7 @@ def test_warp_deletion_crosses(root: Path) -> None:
     # -- a door to the deleted warp becomes the family's dead door -------------- #
     # `warp_event x, y, NONE, -1` is byte-for-byte prism's `dummy_warp y, x`:
     # GROUP_NONE and MAP_NONE are both 0, so `map_id NONE` emits `db 0, 0`.
-    dd = VW.delete_warp(root, "TownA", "TOWN_A", 0)
+    dd = VR.delete_warp(root, "TownA", "TOWN_A", 0)
     door_text = next(e.new_text for e in dd.changes if e.path == "maps/HouseA.asm")
     check("a door leading to the deleted warp is sent nowhere, not deleted",
           "warp_event  1,  1, NONE, -1" in door_text, _warp_lines(door_text))
@@ -644,7 +645,7 @@ def test_warp_deletion_crosses(root: Path) -> None:
 
     # -- the grammar is data: the same tree, two answers ------------------------ #
     vanilla_text = text
-    dp: warpdel.Deletion = VW.delete_warp(root, "TownA", "TOWN_A", 1,
+    dp: warpdel.Deletion = VR.delete_warp(root, "TownA", "TOWN_A", 1,
                                           grammar=PW.POLISHED_WARPS)
     polished_text = next(e.new_text for e in dp.changes
                          if e.path == "maps/HouseA.asm")
@@ -879,8 +880,8 @@ def test_real_tree() -> None:
           roof is not None and roof.tile_file == "gfx/tilesets/roofs/azalea.2bpp")
 
 
-def test_real_warp_deletion(root: Path, name: str, anchor: str, grammar,
-                            label: str, const: str) -> None:
+def test_real_warp_deletion(root: Path, name: str, anchor: str,
+                            grammar: WarpGrammar, label: str, const: str) -> None:
     """A warp out of a real tree, and the 2,000-odd files that must not move.
 
     The fixture proves the rule; this proves the *scan* — that on a tree nobody
@@ -894,7 +895,7 @@ def test_real_warp_deletion(root: Path, name: str, anchor: str, grammar,
     print(f"\na warp comes out of the real {name}, and nothing else moves")
     import shutil
     from crystal_studio_hacks.vanilla import eventblock as EB
-    from crystal_studio_hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import removal as VR
     from pret_toolkit.shared.edits import apply_edits
     from pret_toolkit.asmedit import warpdel
 
@@ -912,7 +913,7 @@ def test_real_warp_deletion(root: Path, name: str, anchor: str, grammar,
         d_ = None
         for i in range(n):
             try:
-                d_ = VW.delete_warp(scratch, label, const, i, anchor, grammar)
+                d_ = VR.delete_warp(scratch, label, const, i, anchor, grammar)
                 break
             except warpdel.WarpDelError:
                 continue
@@ -1381,10 +1382,10 @@ def main() -> int:
     polished_dialect: FamilyResize = polished_resize()
     test_real_resize("polishedcrystal", polished_dialect)
 
-    from crystal_studio_hacks.vanilla import write as VW
+    from crystal_studio_hacks.vanilla import removal as VR
     from crystal_studio_hacks.polished import write as PW
     test_real_warp_deletion(paths.find_checkout("pokecrystal"), "pokecrystal",
-                            "_MapEvents", VW.WARPS, "AzaleaTown", "AZALEA_TOWN")
+                            "_MapEvents", VR.WARPS, "AzaleaTown", "AZALEA_TOWN")
     test_real_warp_deletion(paths.find_checkout("polishedcrystal"),
                             "polishedcrystal", "_MapScriptHeader",
                             PW.POLISHED_WARPS, "AzaleaTown", "AZALEA_TOWN")

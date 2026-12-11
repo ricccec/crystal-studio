@@ -8,7 +8,8 @@ import crystal_studio_api as contract
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.warpdel import BlindTable, WarpGrammar, WarpMacro
 from ..vanilla.resize import FamilyResize
-from ..vanilla.write import CHOICES, WARPS
+from ..vanilla.removal import WARPS
+from ..vanilla.write import CHOICES
 from . import newmap
 from . import read as polished_read
 
