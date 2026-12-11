@@ -8,15 +8,22 @@ near-miss. The tree is the two files vanilla's claim reads, copied from the
 pinned pokecrystal checkout into a scratch directory, and every preference is
 written there: the checkout itself is only read.
 
+A check marked expected is a behaviour the code does not have yet. It must fail
+on its own assertion; failing any other way (an import, a missing name, a
+TypeError) or holding already is a failure of the suite. `--runxfail` runs the
+expected ones as plain checks and prints each assertion message.
+
 Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL.
 
-    python tests/test_adapterchoice.py
+    python tests/test_adapterchoice.py [--runxfail]
 """
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import importlib
+import io
 import inspect
 import json
 import os
@@ -39,9 +46,12 @@ from crystal_studio_api.mount import (AmbiguousTree, NearMiss, UnknownTree,  # n
 from crystal_studio import Session  # noqa: E402
 
 CHOICE_MODULE = "crystal_studio.adapterchoice"
+LAUNCH_MODULE = "crystal_studio.launch"
 SAVED_KEY = "adapter.name"
 UNRELATED_KEY = "build.target"
 FORK_NEAR_MISS_REASON = "wrong layout"
+REFUSAL_EXIT_CODE = 2
+RUN_EXPECTED_AS_PLAIN = "--runxfail" in sys.argv
 
 CLAIMING_FORK = '''\
 from dataclasses import replace
@@ -71,6 +81,7 @@ def claims(root):
 
 class _Tally:
     failed: int = 0
+    expected: int = 0
 
 
 TALLY: _Tally = _Tally()
@@ -99,6 +110,25 @@ def run_check(label: str, body: Callable[[], None]) -> None:
         check(label, False, f"{type(broken).__name__}: {broken}")
         return
     check(label, True)
+
+
+def expected_failure(label: str, body: Callable[[], None]) -> None:
+    """Run `body`, which asserts with `need`. Failing on an assertion is the
+    expected state; holding is a failure of the suite, and so is any other
+    exception, because that test is broken, not red."""
+    try:
+        body()
+    except AssertionError as failure:
+        if RUN_EXPECTED_AS_PLAIN:
+            check(label, False, str(failure))
+            return
+        TALLY.expected += 1
+        print(f"  [XFAIL] {label} — {failure}")
+        return
+    except Exception as broken:
+        check(label, False, f"broke before its assertion: {type(broken).__name__}: {broken}")
+        return
+    check(label, False, "[XPASS] the behaviour is built; promote this to check()")
 
 
 @dataclass(frozen=True)
@@ -487,6 +517,142 @@ def _session_without_an_adapter_still_refuses_two_claimants(scratch: Path) -> No
     check("9. a Session with no adapter on a two-claimant tree still raises AmbiguousTree",
           raised is not None, "no error" if raised is None else "")
 
+# -- the opening decision ------------------------------------------------------ #
+
+def _from_launch(name: str) -> object:
+    try:
+        module: ModuleType = importlib.import_module(LAUNCH_MODULE)
+    except ModuleNotFoundError as missing:
+        if missing.name != LAUNCH_MODULE:
+            raise
+        raise AssertionError(f"{LAUNCH_MODULE} is not built yet") from missing
+    need(hasattr(module, name), f"{LAUNCH_MODULE}.{name} is not built yet")
+    return getattr(module, name)
+
+
+def _decide(root: Path, hack_path: Path | None) -> object:
+    decide: Callable[[Path, Path | None], object] = _from_launch("decide")  # type: ignore[assignment]
+    answer: object = decide(root, hack_path)
+    return answer
+
+
+def _opens_as(answer: object, name: str) -> None:
+    opens: type = _from_launch("Open")  # type: ignore[assignment]
+    need(isinstance(answer, opens), f"decided {answer!r}, not Open({name!r})")
+    opened_name: object = getattr(answer, "name", None)
+    need(opened_name == name, f"decided to open {opened_name!r}, not {name!r}")
+
+
+def _asks_first(answer: object) -> object:
+    asks: type = _from_launch("Ask")  # type: ignore[assignment]
+    need(isinstance(answer, asks), f"decided {answer!r}, not an Ask")
+    return getattr(answer, "first_answer", None)
+
+
+def _decides_a_tree_one_adapter_claims_opens_it(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    answer: object = _decide(tree, None)
+    _opens_as(answer, "vanilla")
+
+
+def _decides_a_saved_choice_opens_it(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    saved: str = json.dumps({SAVED_KEY: "fork"})
+    _write_prefs(world.tree, saved)
+    answer: object = _decide(world.tree, world.claiming)
+    _opens_as(answer, "fork")
+
+
+def _decides_two_claimants_without_a_choice_asks(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    answer: object = _decide(world.tree, world.claiming)
+    first: object = _asks_first(answer)
+    claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
+    want: object = claimants(("fork", "vanilla"))
+    need(first == want, f"the first answer is {first!r}, not {want!r}")
+
+
+def _decides_a_saved_choice_that_declines_asks(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    saved: str = json.dumps({SAVED_KEY: "fork"})
+    _write_prefs(world.tree, saved)
+    answer: object = _decide(world.tree, world.declining)
+    first: object = _asks_first(answer)
+    need(isinstance(first, _failed_class()), f"the first answer is {first!r}, not a failure")
+    reason: object = getattr(first, "reason", None)
+    need(reason == FORK_NEAR_MISS_REASON,
+         f"the failure's reason is {reason!r}, not the adapter's {FORK_NEAR_MISS_REASON!r}")
+
+
+def _decides_a_tree_nobody_claims_refuses_naming_it(scratch: Path) -> None:
+    tree: Path = _make_prism_shaped_tree(scratch / "prism_shaped")
+    answer: object = _decide(tree, None)
+    refuses: type = _from_launch("Refuse")  # type: ignore[assignment]
+    need(isinstance(answer, refuses), f"decided {answer!r}, not a Refuse")
+    message: object = getattr(answer, "message", None)
+    need(isinstance(message, str) and str(tree) in message,
+         f"the refusal says {message!r}, which does not name {tree}")
+
+
+def _decides_one_claimant_opens_and_saves_nothing(scratch: Path) -> None:
+    tree: Path = _scratch_tree(scratch)
+    answer: object = _decide(tree, None)
+    _opens_as(answer, "vanilla")
+    kept: bool = (tree / ".devtools" / "studio.json").exists()
+    need(not kept, "opening a tree one adapter claims wrote a studio.json")
+
+
+def _decide_does_not_ask_again_after_an_answer_is_saved(scratch: Path) -> None:
+    world: _World = _scratch_world(scratch)
+    _remember(world.tree, "vanilla")
+    answer: object = _decide(world.tree, world.claiming)
+    _opens_as(answer, "vanilla")
+    asked: int = world.asked_count(world.claiming)
+    need(asked == 0, f"fork was asked {asked} time(s) although vanilla was saved")
+
+
+# -- the command line still refuses a tree nobody claims ------------------------ #
+
+def _run_main(argv: list[str]) -> tuple[int, str]:
+    run: Callable[[list[str]], int] = _from_launch("main")  # type: ignore[assignment]
+    captured: io.StringIO = io.StringIO()
+    with contextlib.redirect_stderr(captured):
+        code: int = run(argv)
+    return code, captured.getvalue()
+
+
+def _need_one_line_refusal(code: int, stderr: str) -> None:
+    need(code == REFUSAL_EXIT_CODE, f"exit code {code}, not {REFUSAL_EXIT_CODE}")
+    lines: list[str] = stderr.splitlines()
+    need(len(lines) == 1, f"{len(lines)} stderr lines, not one: {stderr!r}")
+    need(lines[0].startswith("crystal-studio: "), f"stderr says {lines[0]!r}")
+    need("Traceback" not in stderr, "the refusal printed a traceback")
+
+
+def _main_refuses_an_empty_tree(scratch: Path) -> None:
+    empty: Path = scratch / "empty"
+    empty.mkdir()
+    code, stderr = _run_main(["--root", str(empty)])
+    _need_one_line_refusal(code, stderr)
+
+
+def _main_refuses_a_prism_shaped_tree(scratch: Path) -> None:
+    tree: Path = _make_prism_shaped_tree(scratch / "prism_shaped")
+    code, stderr = _run_main(["--root", str(tree)])
+    _need_one_line_refusal(code, stderr)
+
+
+def _main_refuses_when_no_repo_is_found(scratch: Path) -> None:
+    elsewhere: Path = scratch / "elsewhere"
+    elsewhere.mkdir()
+    here: Path = Path.cwd()
+    os.chdir(elsewhere)
+    try:
+        code, stderr = _run_main([])
+    finally:
+        os.chdir(here)
+    _need_one_line_refusal(code, stderr)
+
 
 CHECKS: list[tuple[str, Callable[[Path], None]]] = [
     ("1a. no studio.json: no saved adapter", _saved_is_none_without_a_file),
@@ -520,6 +686,29 @@ CHECKS: list[tuple[str, Callable[[Path], None]]] = [
     ("8b. a Session given a --hack-path adapter mounts that one alone",
      _session_mounts_the_hack_path_adapter_it_was_given),
     ("8c. reload keeps the chosen adapter", _session_reload_keeps_the_chosen_adapter),
+    ("11a. main refuses an empty tree with one stderr line and exit 2",
+     _main_refuses_an_empty_tree),
+    ("11b. main refuses a Prism-shaped tree with one stderr line and exit 2",
+     _main_refuses_a_prism_shaped_tree),
+    ("11c. main refuses when no repo root is found with one stderr line and exit 2",
+     _main_refuses_when_no_repo_is_found),
+]
+
+EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
+    ("10a. a tree one adapter claims, nothing saved: open that adapter",
+     _decides_a_tree_one_adapter_claims_opens_it),
+    ("10b. a saved choice that still claims the tree: open it",
+     _decides_a_saved_choice_opens_it),
+    ("10c. two claimants and nothing saved: ask, with both names first",
+     _decides_two_claimants_without_a_choice_asks),
+    ("10d. a saved choice that declines: ask, with its reason first",
+     _decides_a_saved_choice_that_declines_asks),
+    ("10e. nobody claims the tree: refuse, naming the tree",
+     _decides_a_tree_nobody_claims_refuses_naming_it),
+    ("10f. one claimant opens and saves nothing",
+     _decides_one_claimant_opens_and_saves_nothing),
+    ("18. an answer saved with remember_adapter is not asked again",
+     _decide_does_not_ask_again_after_an_answer_is_saved),
 ]
 
 
@@ -528,10 +717,14 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             scratch_dir: Path = Path(scratch)
             run_check(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
+    for label, body in EXPECTED:
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch_dir = Path(scratch)
+            expected_failure(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
     with tempfile.TemporaryDirectory() as scratch:
         scratch_dir = Path(scratch)
         _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
-    print(f"\n{TALLY.failed} failed")
+    print(f"\n{TALLY.expected} expected failure(s), {TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
