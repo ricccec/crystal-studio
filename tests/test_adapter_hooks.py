@@ -23,7 +23,14 @@ and the derived hack's writer is a subclass of the base one.
 
 The family linter is asserted the same way: a context subclass that overrides
 the file list, the width reader or the place a map's file lives, over scratch
-trees that hold the pinned engine files."""
+trees that hold the pinned engine files.
+
+The family player's facts (the ROM names, the environment `make` runs in and
+the way a save is loaded) are hooks too: a player subclass overrides them over a
+scratch Makefile tree, `make` is replaced by a recorder for the length of one
+call, and no game tree is ever built. A hook that is not built yet is an
+expected failure: it prints its offenders, and the suite fails the moment one
+of them passes."""
 
 from __future__ import annotations
 
@@ -37,7 +44,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
@@ -49,7 +56,7 @@ sys.path.insert(0, str(REPO / "src"))
 from pret_toolkit.asmedit import regions  # noqa: E402
 from pret_toolkit.asmedit.mapresize import Standing  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
-from pret_toolkit.shared import caches, paths  # noqa: E402
+from pret_toolkit.shared import caches, make, paths  # noqa: E402
 from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
 import crystal_studio_api as contract  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
@@ -57,10 +64,12 @@ from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
 from crystal_studio_hacks.polished import lint as polished_lint  # noqa: E402
 from crystal_studio_hacks.polished import metrics as polished_metrics  # noqa: E402
+from crystal_studio_hacks.polished import play as polished_play  # noqa: E402
 from crystal_studio_hacks.polished import read as polished_read  # noqa: E402
 from crystal_studio_hacks.polished import write as polished_write  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as vanilla_actions  # noqa: E402
 from crystal_studio_hacks.vanilla import newmap as vanilla_newmap  # noqa: E402
+from crystal_studio_hacks.vanilla import play as vanilla_play  # noqa: E402
 from crystal_studio_hacks.vanilla import resize as vanilla_resize  # noqa: E402
 from crystal_studio_hacks.vanilla import catalog, events, metrics  # noqa: E402
 from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
@@ -69,6 +78,7 @@ from crystal_studio_hacks.vanilla import lint as vanilla_lint  # noqa: E402
 from crystal_studio_hacks.vanilla.lint.context import FamilyLintContext  # noqa: E402
 from crystal_studio_hacks.vanilla.entry import Entry  # noqa: E402
 from crystal_studio_hacks.vanilla.shapes import ObjectShape  # noqa: E402
+from crystal_studio_hacks.vanilla import savefile as vanilla_savefile  # noqa: E402
 from crystal_studio_hacks.vanilla import write as vanilla_write  # noqa: E402
 
 BASE_PACKAGE = "crystal_studio_hacks.vanilla"
@@ -125,15 +135,41 @@ TEXT_WIDTH_CODE = "text-width"
 LINT_LABELS: dict[str, str] = {CONST: LABEL}
 OTHER_CONST = "SOMEWHERE_ELSE"
 
+# the player's hooks
+STOCK_ROMS: tuple[str, ...] = ("stock.gbc", "stock-alt.gbc")
+CUSTOM_ROMS: tuple[str, ...] = ("custom.gbc", "custom-alt.gbc")
+STOCK_BUILD_ENVIRONMENT: dict[str, str] = {"RGBDS": ""}
+CUSTOM_BUILD_ENVIRONMENT: dict[str, str] = {"RGBDS": "/opt/rgbds-custom"}
+CALLER_BUILD_ENVIRONMENT: dict[str, str] = {"RGBDS": "/opt/rgbds-caller"}
+MAP_CONSTANTS_FILE = "constants/map_constants.asm"
+SCRATCH_MAKEFILE = "roms := \\\n\tstock.gbc \\\n\tstock-alt.gbc\n"
+SCRATCH_SAVE_BYTES = b"not a save"
+SCRATCH_JOBS = 1
+
 
 class Tally:
     failed = 0
+    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
+
+
+def expect_failure(label: str, offences: list[str]) -> None:
+    """A strict expected failure: red while `offences` is not empty, and a
+    failure of the suite the moment it is empty."""
+    if offences:
+        Tally.still_expected_to_fail += 1
+        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
+        for offence in offences:
+            print(f"            {offence}")
+        return
+    Tally.failed += 1
+    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
+          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -1190,6 +1226,176 @@ def test_polished_lint_is_a_subclass_of_the_family_linter() -> None:
           "not the base itself", type(polished) is not FamilyLintContext)
 
 
+# -- the player follows its hooks ------------------------------------------- #
+
+class SaveHookReached(Exception):
+    """Raised by a player's save loader so a test sees the loader was called."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(str(path))
+        self.path: Path = path
+
+
+class CustomRomsPlayer(vanilla_play.Player):
+    """A player whose tree builds ROMs the Makefile does not list."""
+
+    @property
+    def rom_names(self) -> tuple[str, ...]:
+        return CUSTOM_ROMS
+
+
+class CustomEnvironmentPlayer(vanilla_play.Player):
+    """A player whose tree is built with a toolchain of its own."""
+
+    @property
+    def build_environment(self) -> Mapping[str, str]:
+        return CUSTOM_BUILD_ENVIRONMENT
+
+
+class CustomSavePlayer(vanilla_play.Player):
+    """A player whose tree keeps its save in a layout of its own."""
+
+    def load_save(self, path: Path) -> vanilla_savefile.Save:
+        raise SaveHookReached(path)
+
+
+def write_player_tree(root: Path, const: str, pinned: Path) -> Path:
+    """A scratch tree: a Makefile listing `STOCK_ROMS`, the pinned map constants,
+    and a stock ROM, symbol file and save of junk bytes."""
+    (root / "constants").mkdir(parents=True)
+    shutil.copy(pinned / MAP_CONSTANTS_FILE, root / MAP_CONSTANTS_FILE)
+    (root / "Makefile").write_text(SCRATCH_MAKEFILE)
+    stock: Path = root / STOCK_ROMS[0]
+    stock.write_bytes(b"")
+    stock.with_suffix(".sym").write_text("")
+    stock.with_suffix(".sav").write_bytes(SCRATCH_SAVE_BYTES)
+    return root
+
+
+def ask_default_target(player: vanilla_play.Player) -> str:
+    """What the player resolves a missing target to."""
+    resolve: Callable[[str | None], str] = getattr(player, "_target")
+    return resolve(None)
+
+
+def record_build_environment(player: vanilla_play.Player,
+                             caller_environment: Mapping[str, str] | None) -> Mapping[str, str]:
+    """The environment `make` is run in by a build, with `make.run_make` replaced
+    by a recorder for the length of the call."""
+    seen: list[Mapping[str, str]] = []
+
+    def record(root: Path, target: str, log: Callable[[str], None], *,
+               jobs: int, env: Mapping[str, str]) -> bool:
+        seen.append(env)
+        return True
+
+    original: Callable[..., bool] = make.run_make
+    setattr(make, "run_make", record)
+    try:
+        player.build(print, jobs=SCRATCH_JOBS, env=caller_environment)
+    finally:
+        setattr(make, "run_make", original)
+    return seen[0]
+
+
+def ask_save_loader_path(player: vanilla_play.Player, const: str) -> Path | None:
+    """The path a boot hands the save loader, or None when the loader was never
+    asked."""
+    try:
+        player.boot(const, 0, 0)
+    except SaveHookReached as reached:
+        return reached.path
+    except contract.PlayError:
+        return None
+    return None
+
+
+def find_wrong_names(player: vanilla_play.Player, names: tuple[str, ...]) -> list[str]:
+    found: list[str] = []
+    offered: tuple[str, ...] = player.targets()
+    if offered != names:
+        found.append(f"targets() offers {offered}, not {names}")
+    return found
+
+
+def test_player_targets_follow_its_rom_names() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        stock: vanilla_play.Player = vanilla_play.Player(root)
+        custom: CustomRomsPlayer = CustomRomsPlayer(root)
+        stock_offences: list[str] = find_wrong_names(stock, STOCK_ROMS)
+        custom_offences: list[str] = find_wrong_names(custom, CUSTOM_ROMS)
+    check("the stock player offers the ROMs its Makefile lists", not stock_offences,
+          ", ".join(stock_offences))
+    expect_failure("a player that overrides rom_names offers those names as its targets",
+                   custom_offences)
+
+
+def test_player_default_target_follows_its_rom_names() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        stock_default: str = ask_default_target(vanilla_play.Player(root))
+        custom_default: str = ask_default_target(CustomRomsPlayer(root))
+    check("the stock player's default target is the first ROM its Makefile lists",
+          stock_default == STOCK_ROMS[0], stock_default)
+    offences: list[str] = []
+    if custom_default != CUSTOM_ROMS[0]:
+        offences.append(f"the default target is {custom_default!r}, not the first "
+                        f"overridden name {CUSTOM_ROMS[0]!r}")
+    expect_failure("a player that overrides rom_names takes the first of them as its "
+                   "default target", offences)
+
+
+def test_player_build_follows_its_build_environment() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        stock_seen: Mapping[str, str] = record_build_environment(
+            vanilla_play.Player(root), None)
+        caller_seen: Mapping[str, str] = record_build_environment(
+            CustomEnvironmentPlayer(root), CALLER_BUILD_ENVIRONMENT)
+        custom_seen: Mapping[str, str] = record_build_environment(
+            CustomEnvironmentPlayer(root), None)
+    check("the stock player runs make with the toolchain cleared",
+          dict(stock_seen) == STOCK_BUILD_ENVIRONMENT, str(dict(stock_seen)))
+    check("an environment the caller passes wins over the player's own",
+          dict(caller_seen) == CALLER_BUILD_ENVIRONMENT, str(dict(caller_seen)))
+    offences: list[str] = []
+    if dict(custom_seen) != CUSTOM_BUILD_ENVIRONMENT:
+        offences.append(f"make ran with {dict(custom_seen)}, not the overridden "
+                        f"{CUSTOM_BUILD_ENVIRONMENT}")
+    expect_failure("a player that overrides build_environment runs make in it when "
+                   "the caller names none", offences)
+
+
+def test_player_boot_loads_its_save_through_its_hook() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = write_player_tree(Path(scratch) / "tree", CONST, pinned)
+        template: Path = (root / STOCK_ROMS[0]).with_suffix(".sav")
+        stock_refusal: Exception | None = None
+        try:
+            vanilla_play.Player(root).boot(CONST, 0, 0)
+        except contract.PlayError as refused:
+            stock_refusal = refused
+        loaded: Path | None = ask_save_loader_path(CustomSavePlayer(root), CONST)
+    check("the stock player refuses a save that is not one", stock_refusal is not None)
+    offences: list[str] = []
+    if loaded != template:
+        offences.append(f"boot handed the player's load_save {loaded}, not {template}")
+    expect_failure("a player that overrides load_save loads the template save through it",
+                   offences)
+
+
+def test_polished_player_is_a_subclass_of_the_vanilla_player() -> None:
+    offences: list[str] = []
+    if not issubclass(polished_play.Player, vanilla_play.Player):
+        offences.append("polished's Player is its own class, not a subclass of vanilla's")
+    expect_failure("polished's player derives from vanilla's", offences)
+
+
 def main() -> int:
     test_scan_reaches_the_base_package()
     test_base_does_not_import_polished()
@@ -1215,7 +1421,14 @@ def main() -> int:
     test_lint_is_silent_when_its_engine_files_are_missing()
     test_lint_follows_an_overridden_map_file_location()
     test_polished_lint_is_a_subclass_of_the_family_linter()
+    test_player_targets_follow_its_rom_names()
+    test_player_default_target_follows_its_rom_names()
+    test_player_build_follows_its_build_environment()
+    test_player_boot_loads_its_save_through_its_hook()
+    test_polished_player_is_a_subclass_of_the_vanilla_player()
     print()
+    if Tally.still_expected_to_fail:
+        print(f"{Tally.still_expected_to_fail} expected failure(s)")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1
