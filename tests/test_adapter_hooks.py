@@ -14,28 +14,52 @@ The base reader's questions are answered through hooks, methods a derived reader
 overrides, and the derived hack's reader is a subclass of the base one. Each of
 these is asserted over a scratch copy of the pinned pokecrystal tree (the pinned
 tree itself is only read), with a test-only subclass that overrides a hook.
+
+The base writer is built the same way: facts a derived hack changes (the folder
+the map files live in, the anchor an event block opens on, the warp grammar, the
+constant sets) are read-only properties a subclass overrides, and every write
+follows them. Each is asserted over scratch trees with a test-only subclass,
+and the derived hack's writer is a subclass of the base one.
+
+An expected failure is a check that still fails today: it prints its offenders,
+and turns into a failure of the suite the moment it has none, so that whoever
+makes it pass replaces it by a plain `check()`.
 """
 
 from __future__ import annotations
 
 import ast
+import importlib
 import importlib.machinery
 import importlib.util
+import inspect
+import pkgutil
+import re
 import shutil
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+from typing import Any, cast
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
+from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 from pret_toolkit.shared import caches, paths  # noqa: E402
+from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
 import crystal_studio_api as contract  # noqa: E402
+import crystal_studio_hacks  # noqa: E402
+from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
 from crystal_studio_hacks.polished import read as polished_read  # noqa: E402
+from crystal_studio_hacks.polished import write as polished_write  # noqa: E402
+from crystal_studio_hacks.vanilla import actions as vanilla_actions  # noqa: E402
 from crystal_studio_hacks.vanilla import catalog, events, metrics  # noqa: E402
 from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
+from crystal_studio_hacks.vanilla import removal  # noqa: E402
+from crystal_studio_hacks.vanilla import write as vanilla_write  # noqa: E402
 
 BASE_PACKAGE = "crystal_studio_hacks.vanilla"
 DERIVED_PACKAGE = "crystal_studio_hacks.polished"
@@ -52,15 +76,52 @@ CALLER_METHODS = ("maps", "parses", "connections", "tables", "texts",
                   "sketch", "wild", "roof")
 CHANGED_BORDER = "$07"
 
+# the writer's scratch trees
+LABEL = "NewBarkTown"
+CONST = "NEW_BARK_TOWN"
+BLOCKS_FOLDER = "blocks"
+BLOCKS_INDEX = "data/maps/blocks.asm"
+HEAD_ANCHOR = "_MapScriptHeader"
+TAIL_ANCHOR = "_MapEvents"
+FIRST_OBJECT: tuple[str, int] = ("object", 0)
+FIRST_WARP: tuple[str, int] = ("warp", 0)
+WARP_LED_TO_BY_A_DOOR: tuple[str, int] = ("warp", 1)
+MOVED_X = "7"
+ADDED_X = "2"
+ADDED_Y = "2"
+ADDED_ITEM = "POTION"
+REWORDED_TAIL = "\nMore."
+STARTERS_KIND = "starters"
+STARTERS_FILE = "constants/starter_constants.asm"
+STARTER_NAMES = ["STARTER_ONE", "STARTER_TWO"]
+STARTERS_SET: ConstSet = ConstSet(STARTERS_FILE, "STARTER_")
+MAX_FAILURE_WIDTH = 110
+SCRATCH_TREE_PATH: re.Pattern[str] = re.compile(r"\S*/tmp[a-z0-9_]{8}/[^/\s']*/")
+
 
 class Tally:
     failed = 0
+    still_expected_to_fail = 0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         Tally.failed += 1
+
+
+def expect_failure(label: str, offences: list[str]) -> None:
+    """A strict expected failure: red while `offences` is not empty, and a
+    failure of the suite the moment it is empty."""
+    if offences:
+        Tally.still_expected_to_fail += 1
+        print(f"  [XFAIL] {label} — {len(offences)} offender(s)")
+        for offence in offences:
+            print(f"            {offence}")
+        return
+    Tally.failed += 1
+    print(f"  [FAIL ] {label} — XPASS: nothing offends any more; replace the "
+          f"expected failure by a plain check()")
 
 
 def base_package_folders() -> list[Path]:
@@ -252,8 +313,8 @@ def find_disagreements(stock: Any, other: Any, const_of: dict[str, str]) -> list
 def test_reader_follows_a_renamed_map_folder() -> None:
     pinned: Path = find_pinned_pokecrystal()
     with tempfile.TemporaryDirectory() as scratch:
-        stock_root: Path = copy_scratch_tree(pinned, Path(scratch) / "stock", STOCK_FOLDER)
-        rooms_root: Path = copy_scratch_tree(pinned, Path(scratch) / "rooms", RENAMED_FOLDER)
+        stock_root: Path = copy_scratch_tree(pinned, Path(scratch) / "stock-tree", STOCK_FOLDER)
+        rooms_root: Path = copy_scratch_tree(pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER)
         stock: vanilla_read.Reader = vanilla_read.Reader(stock_root)
         rooms: RoomsReader = RoomsReader(rooms_root)
         const_of: dict[str, str] = {label: const for label, const in stock.maps().items()
@@ -337,6 +398,423 @@ def test_catalog_is_read_again_after_the_caches_clear() -> None:
               after == CHANGED_BORDER, f"read {after!r}")
 
 
+# -- the writer's hooks ------------------------------------------------------ #
+
+ActionFactory = Callable[..., contract.Action]
+
+
+class RoomsWriter(vanilla_write.Writer):
+    """A writer of a tree whose map files live under `rooms/`."""
+
+    @property
+    def map_folder(self) -> str:
+        return RENAMED_FOLDER
+
+
+class HeadWriter(vanilla_write.Writer):
+    """A writer of a tree whose event block opens the map file."""
+
+    @property
+    def event_anchor(self) -> str:
+        return HEAD_ANCHOR
+
+
+class GrammarWriter(vanilla_write.Writer):
+    """A writer of a tree that has no way to spell a door to nowhere."""
+
+    @property
+    def warp_grammar(self) -> WarpGrammar:
+        return WarpGrammar(macros=removal.WARPS.macros, dead_door=None)
+
+
+class SetsWriter(vanilla_write.Writer):
+    """A writer of a tree whose only constant set is the starters."""
+
+    @property
+    def choice_sets(self) -> dict[str, ConstSet]:
+        return {STARTERS_KIND: STARTERS_SET}
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """What an action did when it ran: the files it changed with their new text,
+    or the sentence it failed with."""
+    failure: str
+    edits: tuple[tuple[str, str], ...]
+
+    @property
+    def paths(self) -> list[str]:
+        return [path for path, _ in self.edits]
+
+
+def attempt(ask: Callable[[], contract.Result]) -> Attempt:
+    """Run `ask`, turning whatever it raises into a value, so that a writer
+    looking in the wrong place differs from the right one by an assertion."""
+    try:
+        result: contract.Result = ask()
+    except Exception as failure:
+        first_line: str = str(failure).split("\n")[0]
+        said: str = f"{type(failure).__name__}: {first_line}"
+        shown: str = SCRATCH_TREE_PATH.sub("<tree>/", said)
+        return Attempt(shown[:MAX_FAILURE_WIDTH], ())
+    changed: tuple[tuple[str, str], ...] = tuple(
+        (edit.path, edit.new_text) for edit in result.edits if edit.changed)
+    return Attempt("", changed)
+
+
+def find_pinned_polishedcrystal() -> Path:
+    root: Path = paths.find_checkout("polishedcrystal")
+    if not (root / ATTRIBUTES_FILE).exists():
+        raise SystemExit(f"FAIL no polishedcrystal checkout at {root}: "
+                         f"{paths.explain_missing_checkout('polishedcrystal')}")
+    return root
+
+
+def copy_writer_tree(pinned: Path, into: Path, folder: str) -> Path:
+    """What every write to the scratch maps reads: the catalog, the constants,
+    one block grid indexed outside the map folder, and the maps' files."""
+    (into / "data/maps").mkdir(parents=True)
+    (into / folder).mkdir()
+    (into / BLOCKS_FOLDER).mkdir()
+    shutil.copytree(pinned / "constants", into / "constants")
+    shutil.copy(pinned / ATTRIBUTES_FILE, into / ATTRIBUTES_FILE)
+    index: str = f'{LABEL}_Blocks:\n\tINCBIN "{BLOCKS_FOLDER}/{LABEL}.blk"\n'
+    (into / BLOCKS_INDEX).write_text(index)
+    grid: Path = pinned / f"{STOCK_FOLDER}/{LABEL}.blk"
+    shutil.copy(grid, into / BLOCKS_FOLDER / grid.name)
+    for label in SCRATCH_LABELS:
+        shutil.copy(pinned / f"{STOCK_FOLDER}/{label}.asm", into / f"{folder}/{label}.asm")
+    return into
+
+
+def copy_polished_tree(pinned: Path, into: Path) -> Path:
+    (into / "data/maps").mkdir(parents=True)
+    (into / STOCK_FOLDER).mkdir()
+    shutil.copy(pinned / ATTRIBUTES_FILE, into / ATTRIBUTES_FILE)
+    for label in SCRATCH_LABELS:
+        shutil.copy(pinned / f"{STOCK_FOLDER}/{label}.asm",
+                    into / f"{STOCK_FOLDER}/{label}.asm")
+    return into
+
+
+def write_starters_file(root: Path) -> None:
+    names: str = "".join(f"\tconst {name}\n" for name in STARTER_NAMES)
+    (root / STARTERS_FILE).write_text(f"\tconst_def\n{names}")
+
+
+# the operations a writer answers, each one run on the scratch map
+
+def edit_object_row(writer: vanilla_write.Writer, root: Path) -> contract.Result:
+    row: contract.Ref = contract.Ref("npc", FIRST_OBJECT)
+    answer: tuple[type, dict[str, str], dict[str, str]] = writer.editor(
+        LABEL, CONST, row, [])
+    edit: ActionFactory = cast(ActionFactory, answer[0])
+    values: dict[str, str] = {**answer[1], "x": MOVED_X}
+    action: contract.Action = edit(CONST, **values)
+    return action.run(root)
+
+
+def delete_object_row(writer: vanilla_write.Writer, root: Path) -> contract.Result:
+    row: contract.Ref = contract.Ref("npc", FIRST_OBJECT)
+    action: contract.Action = writer.deletion(LABEL, CONST, row)
+    return action.run(root)
+
+
+def delete_warp_row(writer: vanilla_write.Writer, root: Path,
+                    handle: tuple[str, int] = FIRST_WARP) -> contract.Result:
+    row: contract.Ref = contract.Ref("warp", handle)
+    action: contract.Action = writer.deletion(LABEL, CONST, row)
+    return action.run(root)
+
+
+def add_object(writer: vanilla_write.Writer, root: Path) -> contract.Result:
+    offered: tuple[Any, ...] = cast(tuple[Any, ...], cast(Any, writer).adders("object"))
+    add: ActionFactory = cast(ActionFactory, offered[0])
+    action: contract.Action = add(CONST, x=ADDED_X, y=ADDED_Y, item=ADDED_ITEM,
+                                  quantity="1")
+    return action.run(root)
+
+
+def reword_text(writer: vanilla_write.Writer, root: Path,
+                block: contract.TextRef) -> contract.Result:
+    reword: ActionFactory = cast(ActionFactory, writer.form("reword"))
+    action: contract.Action = reword(CONST, label=block.label, at=str(block.lineno),
+                                     text=block.prose + REWORDED_TAIL)
+    return action.run(root)
+
+
+def resize_map(writer: vanilla_write.Writer, root: Path) -> contract.Result:
+    resize: ActionFactory = cast(ActionFactory, writer.form("resize"))
+    action: contract.Action = resize(CONST, edge="top", mode="grow", blocks="1")
+    return action.run(root)
+
+
+def first_text_of_scratch_map(pinned: Path) -> contract.TextRef:
+    texts: list[contract.TextRef] = vanilla_read.Reader(pinned).texts(LABEL)
+    return texts[0]
+
+
+def run_map_file_operations(writer: vanilla_write.Writer, root: Path,
+                            block: contract.TextRef) -> dict[str, Attempt]:
+    operations: dict[str, Callable[[], contract.Result]] = {
+        "editor of an object row": lambda: edit_object_row(writer, root),
+        "deletion of an object entry": lambda: delete_object_row(writer, root),
+        "deletion of a warp": lambda: delete_warp_row(writer, root),
+        "an object adder": lambda: add_object(writer, root),
+        "the reword form": lambda: reword_text(writer, root, block),
+        "the resize form": lambda: resize_map(writer, root),
+    }
+    return {name: attempt(ask) for name, ask in operations.items()}
+
+
+def find_misplaced_edits(name: str, ran: Attempt, folder: str) -> list[str]:
+    """Where `ran` was meant to edit the scratch map and did not."""
+    if ran.failure:
+        return [f"{name}: {ran.failure}"]
+    wanted: str = f"{folder}/{LABEL}.asm"
+    found: list[str] = []
+    if wanted not in ran.paths:
+        found.append(f"{name}: edited {ran.paths}, not {wanted}")
+    if folder != STOCK_FOLDER:
+        found.extend(f"{name}: edited {path}, in the stock folder"
+                     for path in ran.paths if path.startswith(f"{STOCK_FOLDER}/"))
+    return found
+
+
+def find_map_file_offences(writer: vanilla_write.Writer, root: Path, folder: str,
+                           block: contract.TextRef) -> list[str]:
+    ran: dict[str, Attempt] = run_map_file_operations(writer, root, block)
+    found: list[str] = []
+    for name, outcome in ran.items():
+        misplaced: list[str] = find_misplaced_edits(name, outcome, folder)
+        found.extend(misplaced)
+    stock_folder: Path = root / STOCK_FOLDER
+    if folder != STOCK_FOLDER and stock_folder.exists():
+        found.append(f"{STOCK_FOLDER}/ exists in the scratch tree after the runs")
+    return found
+
+
+def test_writer_follows_a_renamed_map_folder() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    block: contract.TextRef = first_text_of_scratch_map(pinned)
+    with tempfile.TemporaryDirectory() as scratch:
+        stock_root: Path = copy_writer_tree(pinned, Path(scratch) / "stock-tree", STOCK_FOLDER)
+        rooms_root: Path = copy_writer_tree(pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER)
+        stock: vanilla_write.Writer = vanilla_write.Writer(stock_root)
+        rooms: RoomsWriter = RoomsWriter(rooms_root)
+        stock_offences: list[str] = find_map_file_offences(stock, stock_root,
+                                                           STOCK_FOLDER, block)
+        rooms_offences: list[str] = find_map_file_offences(rooms, rooms_root,
+                                                           RENAMED_FOLDER, block)
+    check("the stock writer edits the file under maps/ for each of the six "
+          "operations on the scratch tree", not stock_offences,
+          ", ".join(stock_offences))
+    expect_failure("a writer that overrides map_folder edits the file under the "
+                   "folder it names, for each of the six operations, and leaves "
+                   "maps/ absent", rooms_offences)
+
+
+# -- the event anchor ------------------------------------------------------- #
+
+def find_differences(name: str, reference: Attempt, other: Attempt) -> list[str]:
+    if other.failure:
+        return [f"{name}: {other.failure}"]
+    if other.edits != reference.edits:
+        return [f"{name}: edited {other.paths}, not what polished's writer edits "
+                f"({reference.paths}), or with other text"]
+    return []
+
+
+def test_writer_follows_an_overridden_event_anchor() -> None:
+    pinned: Path = find_pinned_polishedcrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = copy_polished_tree(pinned, Path(scratch) / "polished-tree")
+        polished: vanilla_write.Writer = cast(
+            vanilla_write.Writer, polished_claim.build(root).writes)
+        head: HeadWriter = HeadWriter(root)
+        stock: vanilla_write.Writer = vanilla_write.Writer(root)
+        reference_object: Attempt = attempt(lambda: delete_object_row(polished, root))
+        reference_warp: Attempt = attempt(lambda: delete_warp_row(polished, root))
+        stock_object: Attempt = attempt(lambda: delete_object_row(stock, root))
+        head_object: Attempt = attempt(lambda: delete_object_row(head, root))
+        head_warp: Attempt = attempt(lambda: delete_warp_row(head, root))
+    check("polished's writer deletes an object entry and a warp on the scratch tree",
+          not reference_object.failure and not reference_warp.failure
+          and bool(reference_object.edits) and bool(reference_warp.edits),
+          f"{reference_object.failure} {reference_warp.failure}")
+    check("a writer that opens the event block at the tail refuses the polished file",
+          bool(stock_object.failure), f"{stock_object.edits}")
+    offences: list[str] = [
+        *find_differences("deletion of an object entry", reference_object, head_object),
+        *find_differences("deletion of a warp", reference_warp, head_warp)]
+    expect_failure("a writer that overrides event_anchor edits a polished tree as "
+                   "polished's writer does", offences)
+
+
+# -- the warp grammar and the constant sets --------------------------------- #
+
+def test_writer_follows_an_overridden_warp_grammar() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = copy_writer_tree(pinned, Path(scratch) / "scratch-tree", STOCK_FOLDER)
+        stock: vanilla_write.Writer = vanilla_write.Writer(root)
+        strict: GrammarWriter = GrammarWriter(root)
+        allowed: Attempt = attempt(
+            lambda: delete_warp_row(stock, root, WARP_LED_TO_BY_A_DOOR))
+        asked: Attempt = attempt(
+            lambda: delete_warp_row(strict, root, WARP_LED_TO_BY_A_DOOR))
+    check("the stock grammar lets a warp that doors lead to go, sending them nowhere",
+          not allowed.failure and bool(allowed.edits), allowed.failure)
+    offences: list[str] = []
+    if not asked.failure.startswith("ActionError"):
+        offences.append(f"the deletion {asked.failure or 'ran and edited ' + str(asked.paths)}"
+                        f" instead of refusing with an ActionError")
+    expect_failure("a writer that overrides warp_grammar refuses what its grammar "
+                   "has no way to spell", offences)
+
+
+def find_unfollowed_sets(writer: vanilla_write.Writer, root: Path) -> list[str]:
+    found: list[str] = []
+    offered: list[str] = writer.choices(STARTERS_KIND, ())
+    if offered != STARTER_NAMES:
+        found.append(f"choices({STARTERS_KIND!r}) answered {offered}, "
+                     f"not {STARTER_NAMES}")
+    read_set.cache_clear()
+    writer.warm()
+    misses_after_warm: int = read_set.cache_info().misses
+    read_set(root, STARTERS_SET)
+    if read_set.cache_info().misses != misses_after_warm:
+        found.append("warm did not read the writer's own starters set")
+    writer.forget()
+    left: int = read_set.cache_info().currsize
+    if left:
+        found.append(f"forget left {left} set(s) cached")
+    return found
+
+
+def test_writer_follows_overridden_choice_sets() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        root: Path = copy_writer_tree(pinned, Path(scratch) / "scratch-tree", STOCK_FOLDER)
+        write_starters_file(root)
+        stock: vanilla_write.Writer = vanilla_write.Writer(root)
+        sets: SetsWriter = SetsWriter(root)
+        stock_items: list[str] = stock.choices(contract.ITEMS, ())
+        stock_starters: list[str] = stock.choices(STARTERS_KIND, ())
+        offences: list[str] = find_unfollowed_sets(sets, root)
+    check("the stock writer offers the tree's items and knows no starters",
+          bool(stock_items) and stock_starters == [],
+          f"{len(stock_items)} items, starters {stock_starters}")
+    expect_failure("a writer that overrides choice_sets answers choices, warm and "
+                   "forget from its own sets", offences)
+
+
+# -- polished's writer ------------------------------------------------------ #
+
+def writer_class_of_polished() -> type | None:
+    found: object = getattr(polished_write, "Writer", None)
+    return found if isinstance(found, type) else None
+
+
+def find_writer_constructions(source: str) -> list[ast.Call]:
+    tree: ast.Module = ast.parse(source)
+    return [node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name) and node.func.id == "Writer"]
+
+
+def test_polished_writer_derives_from_vanilla_writer() -> None:
+    derived: type | None = writer_class_of_polished()
+    offences: list[str] = []
+    if derived is None:
+        offences.append("polished.write has no Writer")
+    elif not issubclass(derived, vanilla_write.Writer):
+        offences.append("polished.write.Writer does not subclass vanilla's Writer")
+    expect_failure("polished's Writer is a vanilla Writer", offences)
+
+
+def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
+    pinned: Path = find_pinned_polishedcrystal()
+    source: str = inspect.getsource(polished_claim.build)
+    constructions: list[ast.Call] = find_writer_constructions(source)
+    offences: list[str] = []
+    if not constructions:
+        offences.append("claim.build constructs no Writer")
+    for call in constructions:
+        if len(call.args) != 1 or call.keywords:
+            offences.append(f"claim.build:{call.lineno}: Writer(...) takes "
+                            f"{len(call.args)} positional and {len(call.keywords)} "
+                            f"keyword argument(s), not the root alone")
+    derived: type | None = writer_class_of_polished()
+    mounted: object = polished_claim.build(pinned).writes
+    if derived is None or type(mounted) is not derived:
+        offences.append(f"the mounted writer is a {type(mounted).__name__}, "
+                        f"not polished.write.Writer")
+    expect_failure("claim.build mounts polished.write.Writer, built from the root "
+                   "alone", offences)
+
+
+# -- the stamp is per instance ---------------------------------------------- #
+
+def test_stamped_forms_do_not_leak_between_writers() -> None:
+    pinned: Path = find_pinned_pokecrystal()
+    with tempfile.TemporaryDirectory() as scratch:
+        stock_root: Path = copy_writer_tree(pinned, Path(scratch) / "stock-tree", STOCK_FOLDER)
+        rooms_root: Path = copy_writer_tree(pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER)
+        stock: vanilla_write.Writer = vanilla_write.Writer(stock_root)
+        rooms: RoomsWriter = RoomsWriter(rooms_root)
+        stock_before: Attempt = attempt(lambda: add_object(stock, stock_root))
+        rooms_run: Attempt = attempt(lambda: add_object(rooms, rooms_root))
+        stock_after: Attempt = attempt(lambda: add_object(stock, stock_root))
+    shared: object = getattr(vanilla_actions.VANILLA_ADDERS["object"][0],
+                             "map_folder", STOCK_FOLDER)
+    offences: list[str] = [
+        *find_misplaced_edits("the writer with map_folder overridden", rooms_run,
+                              RENAMED_FOLDER),
+        *find_misplaced_edits("the stock writer, built first", stock_before,
+                              STOCK_FOLDER),
+        *find_misplaced_edits("the stock writer, after the other had run", stock_after,
+                              STOCK_FOLDER)]
+    if shared != STOCK_FOLDER:
+        offences.append(f"the stock adders now carry map_folder {shared!r}")
+    expect_failure("a writer that overrides map_folder and one that does not stay "
+                   "independent", offences)
+
+
+# -- one default anchor ----------------------------------------------------- #
+
+def find_sites_of_tail_anchor() -> tuple[list[str], list[str]]:
+    """Every string constant equal to the tail anchor in the hacks' modules,
+    read through the import. A template or a docstring holds it inside a longer
+    string and an f-string is built, so neither is a default."""
+    package_path: list[str] = list(crystal_studio_hacks.__path__)
+    prefix: str = crystal_studio_hacks.__name__ + "."
+    sites: list[str] = []
+    scanned: list[str] = []
+    for info in pkgutil.walk_packages(package_path, prefix=prefix):
+        scanned.append(info.name)
+        module: ModuleType = importlib.import_module(info.name)
+        source: str = inspect.getsource(module)
+        tree: ast.Module = ast.parse(source)
+        built: set[int] = {id(part) for node in ast.walk(tree)
+                           if isinstance(node, ast.JoinedStr)
+                           for part in ast.walk(node)}
+        sites.extend(f"{info.name}:{node.lineno}" for node in ast.walk(tree)
+                     if isinstance(node, ast.Constant) and node.value == TAIL_ANCHOR
+                     and id(node) not in built)
+    return sites, scanned
+
+
+def test_the_tail_anchor_is_spelled_once() -> None:
+    sites, scanned = find_sites_of_tail_anchor()
+    check("the scan reads the modules of both adapters",
+          f"{BASE_PACKAGE}.eventblock" in scanned and f"{DERIVED_PACKAGE}.events" in scanned,
+          f"{len(scanned)} modules")
+    offences: list[str] = sites if len(sites) != 1 else []
+    expect_failure(f"{TAIL_ANCHOR!r} is spelled once in the hacks' code, outside "
+                   f"templates and docs", offences)
+
+
 def main() -> int:
     test_scan_reaches_the_base_package()
     test_base_does_not_import_polished()
@@ -346,7 +824,17 @@ def main() -> int:
     test_polished_readers_derive_from_vanilla_readers()
     test_polished_reader_copies_no_caller_method()
     test_catalog_is_read_again_after_the_caches_clear()
+    test_writer_follows_a_renamed_map_folder()
+    test_writer_follows_an_overridden_event_anchor()
+    test_writer_follows_an_overridden_warp_grammar()
+    test_writer_follows_overridden_choice_sets()
+    test_polished_writer_derives_from_vanilla_writer()
+    test_polished_claim_builds_its_writer_from_the_root_alone()
+    test_stamped_forms_do_not_leak_between_writers()
+    test_the_tail_anchor_is_spelled_once()
     print()
+    if Tally.still_expected_to_fail:
+        print(f"{Tally.still_expected_to_fail} expected failure(s) still red")
     if Tally.failed:
         print(f"{Tally.failed} check(s) FAILED")
         return 1
