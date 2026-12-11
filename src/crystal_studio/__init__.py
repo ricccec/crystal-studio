@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     honest thing to do when it's missing is say so.
     """
     try:
-        from .app import main as run
+        from .launch import main as run
     except ModuleNotFoundError as exc:
         if exc.name != "textual":
             raise
