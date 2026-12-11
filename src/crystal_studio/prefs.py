@@ -38,6 +38,9 @@ PREFS = ".devtools/studio.json"
 #: has one place that says what its keys are.
 BUILD_TARGET = "build.target"
 
+#: The registry name of the adapter the tree is opened with.
+ADAPTER = "adapter.name"
+
 
 def read_prefs(root: Path) -> dict[str, str]:
     """Everything this tree remembers. `{}` if it remembers nothing, including

@@ -38,12 +38,12 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from crystal_studio_api import Diagnostic, Severity
-from crystal_studio_api.mount import mount
 from crystal_studio_api import PlayError, Refused
 from pret_toolkit.shared import caches, world
 from pret_toolkit.shared.edits import StaleEdit, apply_edits
 import crystal_studio_api as contract
 from . import prefs, reader, undo
+from .adapterchoice import mount_chosen
 from crystal_studio_api import Action
 # The shapes of the answers — see `model.py`. Re-exported, because whatever wants
 # a `MapData` wants it *from the session*: the session is the only thing that can
@@ -83,15 +83,15 @@ class Session:
     """One repo, open for editing."""
 
     def __init__(self, root: Path, hack_path: Path | None = None, *,
-                 build_env: Mapping[str, str] | None = None) -> None:
-        # The seam's own gate, not just the CLI's: a headless caller that points
-        # a Session at a tree no adapter recognises gets an error naming the
-        # tree, rather than a session that swears the repo has no maps in it.
-        # `mount` is also where every question about *which hack this is* stops:
-        # from here down, the session reads through `self.hack.reads` and
+                 build_env: Mapping[str, str] | None = None,
+                 adapter: str | None = None) -> None:
+        # The mount is the gate: a tree no adapter claims, or several do and
+        # `adapter` names none, is refused here with an error naming the tree.
+        # From here down the session reads through `self.hack.reads` and
         # branches only on the capabilities the mount declared.
+        self._adapter = adapter  # the chosen adapter, re-used on re-read
         self._hack_path = hack_path  # a `--hack-path` adapter, re-used on re-read
-        self.hack = mount(root, hack_path)
+        self.hack = mount_chosen(root, hack_path, adapter)
         self.root = root
         # A toolchain override for `build`, or None to take the play adapter's own
         # default. The session never learns what a toolchain is — it only carries
@@ -587,7 +587,7 @@ class Session:
         # Mounted afresh: the adapter's own state (the linter's context among
         # it) was derived from the old tree, and a re-read is a re-mount —
         # through the same `--hack-path` override the session opened with.
-        self.hack = mount(self.root, self._hack_path)
+        self.hack = mount_chosen(self.root, self._hack_path, self._adapter)
         self.ctx = self.hack.ctx
         self._found = None
         # The stamp is taken now and the repo is re-read lazily, on the next

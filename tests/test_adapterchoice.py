@@ -8,12 +8,9 @@ near-miss. The tree is the two files vanilla's claim reads, copied from the
 pinned pokecrystal checkout into a scratch directory, and every preference is
 written there: the checkout itself is only read.
 
-A check marked expected is a behaviour the code does not have yet. It must fail
-on its own assertion; failing any other way (an import, a missing name, a
-TypeError) or holding already is a failure of the suite. `--runxfail` runs the
-expected ones as plain checks and prints each assertion message.
+Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL.
 
-    python tests/test_adapterchoice.py [--runxfail]
+    python tests/test_adapterchoice.py
 """
 
 from __future__ import annotations
@@ -45,7 +42,6 @@ CHOICE_MODULE = "crystal_studio.adapterchoice"
 SAVED_KEY = "adapter.name"
 UNRELATED_KEY = "build.target"
 FORK_NEAR_MISS_REASON = "wrong layout"
-RUN_EXPECTED_AS_PLAIN = "--runxfail" in sys.argv
 
 CLAIMING_FORK = '''\
 from dataclasses import replace
@@ -75,7 +71,6 @@ def claims(root):
 
 class _Tally:
     failed: int = 0
-    expected: int = 0
 
 
 TALLY: _Tally = _Tally()
@@ -92,23 +87,18 @@ def need(cond: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def expected_failure(label: str, body: Callable[[], None]) -> None:
-    """Run `body`, which asserts with `need`. Failing on an assertion is the
-    expected state; holding is a failure of the suite, and so is any other
-    exception, because that test is broken, not red."""
+def run_check(label: str, body: Callable[[], None]) -> None:
+    """Run `body`, which asserts with `need`; an assertion or any other
+    exception is a FAIL naming it."""
     try:
         body()
     except AssertionError as failure:
-        if RUN_EXPECTED_AS_PLAIN:
-            check(label, False, str(failure))
-            return
-        TALLY.expected += 1
-        print(f"  [XFAIL] {label} — {failure}")
+        check(label, False, str(failure))
         return
     except Exception as broken:
-        check(label, False, f"broke before its assertion: {type(broken).__name__}: {broken}")
+        check(label, False, f"{type(broken).__name__}: {broken}")
         return
-    check(label, False, "[XPASS] the behaviour is built; promote this to check()")
+    check(label, True)
 
 
 @dataclass(frozen=True)
@@ -498,7 +488,7 @@ def _session_without_an_adapter_still_refuses_two_claimants(scratch: Path) -> No
           raised is not None, "no error" if raised is None else "")
 
 
-EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
+CHECKS: list[tuple[str, Callable[[Path], None]]] = [
     ("1a. no studio.json: no saved adapter", _saved_is_none_without_a_file),
     ("1b. a corrupt studio.json: no saved adapter", _saved_is_none_for_a_corrupt_file),
     ("1c. a null saved name: no saved adapter", _saved_is_none_for_a_null_value),
@@ -534,14 +524,14 @@ EXPECTED: list[tuple[str, Callable[[Path], None]]] = [
 
 
 def main() -> int:
-    for label, body in EXPECTED:
+    for label, body in CHECKS:
         with tempfile.TemporaryDirectory() as scratch:
             scratch_dir: Path = Path(scratch)
-            expected_failure(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
+            run_check(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
     with tempfile.TemporaryDirectory() as scratch:
         scratch_dir = Path(scratch)
         _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
-    print(f"\n{TALLY.expected} expected failure(s), {TALLY.failed} failed")
+    print(f"\n{TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
