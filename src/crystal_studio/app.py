@@ -52,8 +52,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from textual import events, on, work
-from textual.app import App, ComposeResult
+from textual import on, work
+from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import Footer, Header
@@ -67,15 +67,10 @@ from .screens import Build, Form, Picker
 from .session import Draft, MapData, Session, SessionError, TextRef
 from .status import Banner, Centre, Diagnostics, Where
 from .tabs import MapTabs
-
-#: How often to ask whether the repo moved. A sweep is ~22ms of `stat` on a thread,
-#: so this is a fraction of a percent of one core — and the thing it is watching for
-#: is a `git pull` in another window, which you want to hear about in seconds rather
-#: than at the moment you press enter on a form.
-WATCH_SECONDS = 5.0
+from .watch import WATCH_SECONDS, RepoWatch
 
 
-class Studio(Flow, App):
+class Studio(Flow, RepoWatch):
     """The shell. `Flow` is the other half of it — see :mod:`.flow`: everything
     from agreeing to a preview to putting the map back on screen."""
 
@@ -177,46 +172,6 @@ class Studio(Flow, App):
         that takes two seconds to appear is a form you pressed the key for twice.
         """
         self.session.warm()
-
-    # -- watching the repo ------------------------------------------------------ #
-    @work(thread=True, exclusive=True, group="watch")
-    def _sweep(self) -> None:
-        """Has the source changed under us? ~22ms of `stat`, on a thread.
-
-        On a timer *and* on regaining focus. The timer is the one that matters:
-        alt-tabbing back from an editor is only one of the ways the repo moves, and
-        `git pull` in a tmux pane next door is not a focus change at all.
-        """
-        self.call_from_thread(self._swept, self.session.drifted())
-
-    @on(events.AppFocus)
-    def _refocused(self) -> None:
-        self._sweep()
-
-    def _swept(self, moved: list[str]) -> None:
-        if moved == self._moved:
-            return
-        self._moved = moved
-        self.query_one(Banner).show(moved)
-
-    def _may_write(self) -> bool:
-        """Refuse to open a form, or to write, against a repo we have not read.
-
-        Asked *again* here rather than trusting the banner, because the banner is
-        only as fresh as the last sweep and a form is opened by a keystroke. The
-        session checks a third time inside `preview` and `apply` — which is the one
-        that actually guarantees anything, since this is the view and the view is
-        not what keeps the promise.
-        """
-        if moved := self.session.drifted():
-            self._swept(moved)
-            self.notify(
-                f"{len(moved)} file(s) changed on disk ({moved[0]}…). The studio "
-                f"would be checking this against a repo that no longer exists. "
-                f"Press r to re-read, then try again.",
-                severity="warning", timeout=12)
-            return False
-        return True
 
     # -- the map list ----------------------------------------------------------- #
     @on(MapList.Chosen)
