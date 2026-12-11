@@ -1,0 +1,156 @@
+{
+ "polished": {
+  "commit": "a79dd2a36d00449b4961a119a1098e3aa318364f",
+  "sections": {
+   "adders": {
+    "count": 2,
+    "sha256": "69e26ceff89104698cec65370c72edca91a76bfc5b5b43e30c127f294149bcf2"
+   },
+   "attributes": {
+    "count": 607,
+    "sha256": "7e5ea1335dc1e50e347772bf2e5c8f75277e2b250e5f74295fdf6475103a6248"
+   },
+   "catalog": {
+    "count": 3,
+    "sha256": "5373d9cb16b7465b5ed9936befd7bd6a7e3d81494f705fe13422e0bcfa637d8d"
+   },
+   "choices": {
+    "count": 23,
+    "sha256": "60dc623f975f24693184dcf20d85ffea453cb7e7464648ce150d13694bcef212"
+   },
+   "connection-add": {
+    "count": 1,
+    "sha256": "98d33c022c96a22242f5dda28bf78b8ad8ea88ee21cce61ac04c656f4e30dfd7"
+   },
+   "editors": {
+    "count": 8,
+    "sha256": "145a80861ba923cfb7cc29ecb2819fc3d7d331fcdf7158f8b5a44a821ec85f59"
+   },
+   "entry-removal": {
+    "count": 1,
+    "sha256": "e3f86dd1d2e8a589fc4d9f2799e92de1a77f7b92d1168a2242e58ae0e81511a3"
+   },
+   "hack": {
+    "count": 8,
+    "sha256": "8e5b0a0f645755e26a0f2c2ee93a1734af0c5f51e245904d87d3d0d727095963"
+   },
+   "lint": {
+    "count": 0,
+    "sha256": "1f6a584981ab43195e1cf1fe5979fc4c0e3fa2d7aacfd8443ec0e81b9f5a01ad"
+   },
+   "measure": {
+    "count": 3,
+    "sha256": "f67fed308a076b418fa406cd9da2b7a6989436af2a9e030d97c785105301dc9a"
+   },
+   "new-map": {
+    "count": 1,
+    "sha256": "20b71f471a5b566e1246318502706ac12cc1195500720de369455982adb873d0"
+   },
+   "resize": {
+    "count": 2,
+    "sha256": "af6489c41871f115afb12f7202f7c19b153df95ad6b4a6bec99a007d48be2af2"
+   },
+   "reword": {
+    "count": 1,
+    "sha256": "e0d853472759df6a5c1dba562e80a5506d576f88163224dfc196a53e4bd01a6e"
+   },
+   "roof": {
+    "count": 607,
+    "sha256": "93ae9814fc1b248de841cc971232cccdb8408f7d72f538ec96b77f967d9c3456"
+   },
+   "tables": {
+    "count": 607,
+    "sha256": "ed0f11527c5f8a9b947424efe8e56c20664b7ca1b240d0fe60fa1e976c8d2f39"
+   },
+   "texts": {
+    "count": 607,
+    "sha256": "1b01116742520343b3ae0eceffd44e7eea96b8720b501731153a62cb15417964"
+   },
+   "warp-deletion": {
+    "count": 1,
+    "sha256": "a4344331509c015602f36e28a7a75e294f94bb3c198dc9b688bb7a0daaf4bbc5"
+   },
+   "wild": {
+    "count": 607,
+    "sha256": "cb3a2a29fe5926863fc15835cc60293e66a825fa19ea754d0a0f8af8aaec052c"
+   }
+  }
+ },
+ "vanilla": {
+  "commit": "31880ea20ea44f79ebd459b1e735ae1f15db1671",
+  "sections": {
+   "adders": {
+    "count": 2,
+    "sha256": "31476b139ecc56bfa77efe603f518c8776713b85ccb5e587261016cca96807c2"
+   },
+   "attributes": {
+    "count": 388,
+    "sha256": "8bd84770e634a863162eb9f60f01bb6fb4283b98511996f798b2db4dea35d276"
+   },
+   "catalog": {
+    "count": 3,
+    "sha256": "b8afbb502048b1e958a0af309989ad13fe4c137d5d5c47e05319a08679ba5edb"
+   },
+   "choices": {
+    "count": 23,
+    "sha256": "85eb0d7c29a359aa8a01a8e40b1455a49327f1828ab28a208f5ffc75e89574d5"
+   },
+   "connection-add": {
+    "count": 1,
+    "sha256": "5bfb8dcdf215c873c097c3e23cbdb0515fa905d29d42c60e6e04ee7467b46b51"
+   },
+   "editors": {
+    "count": 8,
+    "sha256": "56915262f93e3fe51fd255cf6883117cf75f70b7e38127d0cfecb7824fea389e"
+   },
+   "entry-removal": {
+    "count": 1,
+    "sha256": "1fbfef50a076ca8adac760044fd2d9e9d85d68a58633efa2ecbfa17b10ac998d"
+   },
+   "hack": {
+    "count": 8,
+    "sha256": "f863d814f37be24cb68bc5c5b0865e4902d01722d7eb952541eda33ab2a3ffcb"
+   },
+   "lint": {
+    "count": 0,
+    "sha256": "1f6a584981ab43195e1cf1fe5979fc4c0e3fa2d7aacfd8443ec0e81b9f5a01ad"
+   },
+   "measure": {
+    "count": 3,
+    "sha256": "f67fed308a076b418fa406cd9da2b7a6989436af2a9e030d97c785105301dc9a"
+   },
+   "new-map": {
+    "count": 1,
+    "sha256": "732941799ecfde4e0cdbd36ecb8ef88c19fb7fe5d5e8c8054a9c8b1c314b0e27"
+   },
+   "resize": {
+    "count": 2,
+    "sha256": "825afba1ae1b3a43469366217ae864067c05f8a454016f0e1a0cc24739c7cd1b"
+   },
+   "reword": {
+    "count": 1,
+    "sha256": "0248989712dbc56955166b88bc070586717efe8924830176ca1641852770842c"
+   },
+   "roof": {
+    "count": 388,
+    "sha256": "bb37c991b4bf0e46566fc6a0c0e75f9e0d9d8f08ef1de3a95653f10ab2170b2a"
+   },
+   "tables": {
+    "count": 388,
+    "sha256": "95ab8a40c1fbe5d726b363c3b438ba8d7f879d53dead0371274d61952e23120c"
+   },
+   "texts": {
+    "count": 388,
+    "sha256": "24c64da0668b69992f67e04fbc3cdfe10146f2f2104fcd195e20058ed0017536"
+   },
+   "warp-deletion": {
+    "count": 1,
+    "sha256": "22a9163f36ab84cd29cf5d9887e3bf173ae624b8ef4266f36dfb975308031acd"
+   },
+   "wild": {
+    "count": 388,
+    "sha256": "56d2704c571492c29307dee4341ea1663a6486ea128c1aceec330766b9c54143"
+   }
+  }
+ }
+}
