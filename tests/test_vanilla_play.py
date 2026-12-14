@@ -31,7 +31,6 @@ from crystal_studio_hacks.vanilla import savefile  # noqa: E402
 from pret_toolkit.shared.symfile import Symbol, SymFile  # noqa: E402
 
 FAILED = 0
-_gap_counts: dict[str, int] = {"known": 0, "closed": 0}
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -39,20 +38,6 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
-
-
-def expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
-    """Assert an invariant we want but do not yet meet: an expected failure by hand.
-
-    While it fails it prints XFAIL and leaves FAILED alone. Once it holds it
-    prints XPASS and counts as a failure, so the marker cannot outlive the fix.
-    """
-    if invariant_holds:
-        _gap_counts["closed"] += 1
-        check(f"{label} — XPASS, promote this to check()", False, detail)
-    else:
-        _gap_counts["known"] += 1
-        print(f"  [XFAIL] {label}{f' — {detail}' if detail else ''}")
 
 
 # -- a save we control, end to end ----------------------------------------- #
@@ -681,11 +666,11 @@ def test_a_quiet_build_drops_a_warning_with_its_detail() -> None:
     for name, player in _players():
         run = _WARNING_PAIR + _ERROR_PAIR + _WARNING_PAIR
         kept: list[str] = _kept_in_order(player, run)
-        expected_gap(f"{name}: only the error pair of a warning, error, warning run is kept",
+        check(f"{name}: only the error pair of a warning, error, warning run is kept",
                      kept == _ERROR_PAIR, f"kept {kept}")
     for name, fresh in _players():
         kept_alone: list[str] = _kept_in_order(fresh, _WARNING_PAIR)
-        expected_gap(f"{name}: a warning pair alone keeps nothing, detail line included",
+        check(f"{name}: a warning pair alone keeps nothing, detail line included",
                      kept_alone == [], f"kept {kept_alone}")
 
 
@@ -713,7 +698,7 @@ def test_a_build_streams_only_the_error_pair_to_the_screen() -> None:
                     kept.append(line)
 
             player.build(log, jobs=1, target="t")
-            expected_gap(f"{name}: a build's warning pair never reaches the screen",
+            check(f"{name}: a build's warning pair never reaches the screen",
                          kept == _ERROR_PAIR, f"kept {kept}")
     finally:
         make_mod.run_make = original
@@ -735,7 +720,6 @@ def main() -> int:
     test_a_build_streams_only_the_error_pair_to_the_screen()
 
     print()
-    print(f"{_gap_counts['known']} expected failure(s), {_gap_counts['closed']} closed")
     if FAILED:
         print(f"{FAILED} check(s) FAILED")
         return 1

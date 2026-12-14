@@ -53,6 +53,7 @@ class Player:
     def __init__(self, root: Path) -> None:
         self._root = root
         self._emulator = Emulator()
+        self._quiet_filter: make.QuietBuildFilter = make.QuietBuildFilter()
 
     @property
     def rom_names(self) -> tuple[str, ...]:
@@ -72,8 +73,9 @@ class Player:
         return self.rom_names
 
     def keeps(self, line: str) -> bool:
-        """Whether a quiet build still shows this line — the shared grep."""
-        return make.is_build_problem(line)
+        """Whether a quiet build still shows this line — the shared filter, which
+        remembers the last diagnostic so a detail line follows its header."""
+        return self._quiet_filter.keeps(line)
 
     def build(self, log: Callable[[str], None], *,
               target: str | None = None, jobs: int | None = None,
