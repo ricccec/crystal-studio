@@ -20,15 +20,18 @@ symbols, laid out consistently) runs too, but only if a checkout is next door.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from crystal_studio_api import Plays  # noqa: E402
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_hacks.vanilla import savefile  # noqa: E402
 from pret_toolkit.shared.symfile import Symbol, SymFile  # noqa: E402
 
 FAILED = 0
+_gap_counts: dict[str, int] = {"known": 0, "closed": 0}
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -36,6 +39,20 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
+
+
+def expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
+    """Assert an invariant we want but do not yet meet: an expected failure by hand.
+
+    While it fails it prints XFAIL and leaves FAILED alone. Once it holds it
+    prints XPASS and counts as a failure, so the marker cannot outlive the fix.
+    """
+    if invariant_holds:
+        _gap_counts["closed"] += 1
+        check(f"{label} — XPASS, promote this to check()", False, detail)
+    else:
+        _gap_counts["known"] += 1
+        print(f"  [XFAIL] {label}{f' — {detail}' if detail else ''}")
 
 
 # -- a save we control, end to end ----------------------------------------- #
@@ -634,6 +651,74 @@ def test_visible_sprites_get_the_right_vram_tile() -> None:
           "(the provenance guard bites)", not genuine, detail)
 
 
+_WARNING_PAIR = [
+    "warning: main.asm(1) -> includes.asm(1) -> version.asm(4): [-Wobsolete]",
+    "    `VERSION_MAJOR EQU` is deprecated; use `DEF VERSION_MAJOR EQU`",
+]
+_ERROR_PAIR = [
+    "error: data/maps/map_data.asm(8) -> macros/scripts/maps.asm::connection(238):",
+    "    syntax error, unexpected =",
+]
+
+
+def _kept_in_order(player: Plays, lines: list[str]) -> list[str]:
+    return [line for line in lines if player.keeps(line)]
+
+
+def _players() -> list[tuple[str, Plays]]:
+    from crystal_studio_hacks.polished import play as polished_play  # noqa: PLC0415
+    from crystal_studio_hacks.vanilla import play as vanilla_play  # noqa: PLC0415
+
+    no_tree: Path = Path("/nonexistent")
+    vanilla: Plays = vanilla_play.Player(no_tree)
+    polished: Plays = polished_play.Player(no_tree)
+    return [("vanilla", vanilla), ("polished", polished)]
+
+
+def test_a_quiet_build_drops_a_warning_with_its_detail() -> None:
+    """A warning's detail line goes with its warning, an error's with its error."""
+    print("\nthe player's quiet filter keeps an error pair and drops warning pairs, in order")
+    for name, player in _players():
+        run = _WARNING_PAIR + _ERROR_PAIR + _WARNING_PAIR
+        kept: list[str] = _kept_in_order(player, run)
+        expected_gap(f"{name}: only the error pair of a warning, error, warning run is kept",
+                     kept == _ERROR_PAIR, f"kept {kept}")
+    for name, fresh in _players():
+        kept_alone: list[str] = _kept_in_order(fresh, _WARNING_PAIR)
+        expected_gap(f"{name}: a warning pair alone keeps nothing, detail line included",
+                     kept_alone == [], f"kept {kept_alone}")
+
+
+def test_a_build_streams_only_the_error_pair_to_the_screen() -> None:
+    """Drive the filter by the lines `build` produces, wired as the build screen wires it."""
+    from pret_toolkit.shared import make as make_mod  # noqa: PLC0415
+
+    print("\na build's streamed lines reach the screen filtered by the player")
+    streamed = ["$ make -j1 t", *_WARNING_PAIR, *_ERROR_PAIR]
+
+    def fake_run_make(root: Path, target: str, log: Callable[[str], None], *,
+                      jobs: int, env: Mapping[str, str] | None = None) -> bool:
+        for line in streamed:
+            log(line)
+        return True
+
+    original = make_mod.run_make
+    make_mod.run_make = fake_run_make
+    try:
+        for name, player in _players():
+            kept: list[str] = []
+
+            def log(line: str, player: Plays = player, kept: list[str] = kept) -> None:
+                if player.keeps(line):
+                    kept.append(line)
+
+            player.build(log, jobs=1, target="t")
+            expected_gap(f"{name}: a build's warning pair never reaches the screen",
+                         kept == _ERROR_PAIR, f"kept {kept}")
+    finally:
+        make_mod.run_make = original
+
+
 def main() -> int:
     test_offsets_resolve()
     test_a_non_save_is_refused()
@@ -646,8 +731,11 @@ def main() -> int:
     test_the_boot_rebuilds_the_whole_map()
     test_visible_sprites_get_the_right_vram_tile()
     test_a_real_sym_carries_these_symbols()
+    test_a_quiet_build_drops_a_warning_with_its_detail()
+    test_a_build_streams_only_the_error_pair_to_the_screen()
 
     print()
+    print(f"{_gap_counts['known']} expected failure(s), {_gap_counts['closed']} closed")
     if FAILED:
         print(f"{FAILED} check(s) FAILED")
         return 1
