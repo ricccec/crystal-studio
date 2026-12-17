@@ -40,23 +40,6 @@ def check(label: str, cond: bool, detail: str = "") -> None:
         FAILED += 1
 
 
-_gap_counts: dict[str, int] = {"known": 0, "closed": 0}
-
-
-def expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
-    """Assert an invariant we want but do not yet meet: an expected failure by hand.
-
-    While it fails it prints XFAIL and leaves FAILED alone. Once it holds it
-    prints XPASS and counts as a failure, so the marker cannot outlive the fix.
-    """
-    if invariant_holds:
-        _gap_counts["closed"] += 1
-        check(f"{label} — XPASS, promote this to check()", False, detail)
-    else:
-        _gap_counts["known"] += 1
-        print(f"  [XFAIL] {label}{f' — {detail}' if detail else ''}")
-
-
 # -- a save we control, end to end ----------------------------------------- #
 # One SRAM bank (bank 0 keeps the file offsets small and the arithmetic legible).
 # The Save section mirrors the real one's shape: a check byte, the game-data block
@@ -680,7 +663,11 @@ _INTERLEAVED_WARNINGS = [
 _GLUED_ERROR_070 = "includes.asm(2) -> macros/event.asmerror: main.asm(3):"
 _GLUED_ERROR_104 = "includes.asm(2) -> macros/event.asmerror: syntax error, unexpected end of line"
 _GLUED_FATAL = "includes.asm(2) -> macros/event.asmFATAL: bad.asm(2):"
-_GLUED_ERRORS = [_GLUED_ERROR_070, _GLUED_ERROR_104, _GLUED_FATAL]
+_GLUED_ERRORS = {
+    "a glued 0.7.0 error header": _GLUED_ERROR_070,
+    "a glued 1.0.4 error header": _GLUED_ERROR_104,
+    "a glued FATAL header": _GLUED_FATAL,
+}
 _GLUED_ERROR_WITH_COLON = "includes.asm(2) -> macros/event.asmerror: error: x"
 _MAKE_FAILURE = "make: *** [Makefile:12: t] Error 1"
 _QUIET_BUILD_START = "$ make -j4 t"
@@ -753,16 +740,16 @@ def test_an_interleaved_warning_is_dropped() -> None:
     print("\nthe quiet filter drops a warning that arrives glued to other output")
     for name, player in _players():
         kept: list[str] = _kept_after_build_start(player, _INTERLEAVED_WARNINGS)
-        expected_gap(f"{name}: no interleaved warning line is kept",
-                     kept == [], f"kept {len(kept)} of {len(_INTERLEAVED_WARNINGS)}: {kept}")
+        check(f"{name}: no interleaved warning line is kept",
+              kept == [], f"kept {len(kept)} of {len(_INTERLEAVED_WARNINGS)}: {kept}")
 
 
 def test_a_glued_error_header_is_kept() -> None:
     print("\nthe quiet filter keeps an error header that arrives glued to other output")
-    for glued in _GLUED_ERRORS:
+    for label, glued in _GLUED_ERRORS.items():
         for name, player in _players():
             kept: list[str] = _kept_after_build_start(player, [glued])
-            expected_gap(f"{name}: {glued[-40:]!r} is kept", kept == [glued], f"kept {kept}")
+            check(f"{name}: {label} is kept", kept == [glued], f"kept {kept}")
 
 
 def test_a_build_streams_glued_errors_and_no_interleaved_warnings() -> None:
@@ -790,8 +777,8 @@ def test_a_build_streams_glued_errors_and_no_interleaved_warnings() -> None:
                     kept.append(line)
 
             player.build(log, jobs=1, target="t")
-            expected_gap(f"{name}: a build shows the error pair and the glued error header only",
-                         kept == [*_ERROR_PAIR, _GLUED_ERROR_070], f"kept {len(kept)} lines")
+            check(f"{name}: a build shows the error pair and the glued error header only",
+                  kept == [*_ERROR_PAIR, _GLUED_ERROR_070], f"kept {len(kept)} lines")
     finally:
         make_mod.run_make = original
 
@@ -839,7 +826,6 @@ def main() -> int:
     test_guards_around_the_interleaved_warning_rule()
 
     print()
-    print(f"{_gap_counts['known']} expected failure(s), {_gap_counts['closed']} closed")
     if FAILED:
         print(f"{FAILED} check(s) FAILED")
         return 1
