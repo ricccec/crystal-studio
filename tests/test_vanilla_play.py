@@ -40,6 +40,23 @@ def check(label: str, cond: bool, detail: str = "") -> None:
         FAILED += 1
 
 
+_gap_counts: dict[str, int] = {"known": 0, "closed": 0}
+
+
+def expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
+    """Assert an invariant we want but do not yet meet: an expected failure by hand.
+
+    While it fails it prints XFAIL and leaves FAILED alone. Once it holds it
+    prints XPASS and counts as a failure, so the marker cannot outlive the fix.
+    """
+    if invariant_holds:
+        _gap_counts["closed"] += 1
+        check(f"{label} — XPASS, promote this to check()", False, detail)
+    else:
+        _gap_counts["known"] += 1
+        print(f"  [XFAIL] {label}{f' — {detail}' if detail else ''}")
+
+
 # -- a save we control, end to end ----------------------------------------- #
 # One SRAM bank (bank 0 keeps the file offsets small and the arithmetic legible).
 # The Save section mirrors the real one's shape: a check byte, the game-data block
@@ -645,6 +662,29 @@ _ERROR_PAIR = [
     "    syntax error, unexpected =",
 ]
 
+# Real lines from a `make -j10` prism build, cut at the screen edge: each holds a
+# `warning:` severity word and no error.
+_INTERLEAVED_WARNINGS = [
+    '(1) -> includes.asm(2) -> constants.asmwarning: warning: wram.asm(1) -> includes.asmgfx.asm(1) -> includes.asm(2) -> constants',
+    '(1) -> macros.asm(4) -> macros/event.asm(445) -> macros/enum.asm::enum(18)warning: warning: text.asm(1) -> includes.asm(2) ->',
+    '(20)warning: warning: gfx.asmmain.asm(1) -> includes.asm(1) -> includes.asm(2) -> constants.asm: [-Wobsolete]',
+    '(4) -> macros/event.asm(195) -> macros/enum.asm::constwarning: warning: (38)main.asm: [-Wobsolete]',
+    '(165)warning: warning: warning: wram.asmwarning: (1) -> includes.asmtext.asm: [-Wobsolete]',
+    '(2) -> constants.asmwarning: warning: maps.asmgfx.asm(1) -> includes.asm`scriptstartasm_command =` is deprecated; use `DEF scr',
+    '(41) -> constants/misc_constants.asmwarning: warning: warning: main.asmmaps.asm(1) -> includes.asm(1) -> includes.asm(2) -> co',
+    'gfx.asm(1) -> includes.asmwarning: warning: main.asmwarning: (1) -> includes.asmmaps.asm(2) -> constants.asm(1) -> includes.as',
+]
+
+# Constructed from the same shape: the tail of one write glued to an error header,
+# so only text precedes the severity word (never `: error:` or `: fatal:`).
+_GLUED_ERROR_070 = "includes.asm(2) -> macros/event.asmerror: main.asm(3):"
+_GLUED_ERROR_104 = "includes.asm(2) -> macros/event.asmerror: syntax error, unexpected end of line"
+_GLUED_FATAL = "includes.asm(2) -> macros/event.asmFATAL: bad.asm(2):"
+_GLUED_ERRORS = [_GLUED_ERROR_070, _GLUED_ERROR_104, _GLUED_FATAL]
+_GLUED_ERROR_WITH_COLON = "includes.asm(2) -> macros/event.asmerror: error: x"
+_MAKE_FAILURE = "make: *** [Makefile:12: t] Error 1"
+_QUIET_BUILD_START = "$ make -j4 t"
+
 
 def _kept_in_order(player: Plays, lines: list[str]) -> list[str]:
     return [line for line in lines if player.keeps(line)]
@@ -704,6 +744,81 @@ def test_a_build_streams_only_the_error_pair_to_the_screen() -> None:
         make_mod.run_make = original
 
 
+def _kept_after_build_start(player: Plays, lines: list[str]) -> list[str]:
+    player.keeps(_QUIET_BUILD_START)
+    return _kept_in_order(player, lines)
+
+
+def test_an_interleaved_warning_is_dropped() -> None:
+    print("\nthe quiet filter drops a warning that arrives glued to other output")
+    for name, player in _players():
+        kept: list[str] = _kept_after_build_start(player, _INTERLEAVED_WARNINGS)
+        expected_gap(f"{name}: no interleaved warning line is kept",
+                     kept == [], f"kept {len(kept)} of {len(_INTERLEAVED_WARNINGS)}: {kept}")
+
+
+def test_a_glued_error_header_is_kept() -> None:
+    print("\nthe quiet filter keeps an error header that arrives glued to other output")
+    for glued in _GLUED_ERRORS:
+        for name, player in _players():
+            kept: list[str] = _kept_after_build_start(player, [glued])
+            expected_gap(f"{name}: {glued[-40:]!r} is kept", kept == [glued], f"kept {kept}")
+
+
+def test_a_build_streams_glued_errors_and_no_interleaved_warnings() -> None:
+    """Drive the filter by the lines `build` produces, wired as the build screen wires it."""
+    from pret_toolkit.shared import make as make_mod  # noqa: PLC0415
+
+    print("\na build's streamed interleaved output reaches the screen filtered by the player")
+    streamed = [_QUIET_BUILD_START.replace("-j4", "-j1"), *_INTERLEAVED_WARNINGS,
+                *_ERROR_PAIR, _GLUED_ERROR_070]
+
+    def fake_run_make(root: Path, target: str, log: Callable[[str], None], *,
+                      jobs: int, env: Mapping[str, str] | None = None) -> bool:
+        for line in streamed:
+            log(line)
+        return True
+
+    original = make_mod.run_make
+    make_mod.run_make = fake_run_make
+    try:
+        for name, player in _players():
+            kept: list[str] = []
+
+            def log(line: str, player: Plays = player, kept: list[str] = kept) -> None:
+                if player.keeps(line):
+                    kept.append(line)
+
+            player.build(log, jobs=1, target="t")
+            expected_gap(f"{name}: a build shows the error pair and the glued error header only",
+                         kept == [*_ERROR_PAIR, _GLUED_ERROR_070], f"kept {len(kept)} lines")
+    finally:
+        make_mod.run_make = original
+
+
+def test_guards_around_the_interleaved_warning_rule() -> None:
+    print("\nguards: what a quiet build keeps and drops stays as it is")
+    for name, player in _players():
+        kept: list[str] = _kept_after_build_start(player, [_GLUED_ERROR_WITH_COLON])
+        check(f"{name}: a glued line that carries `: error:` is kept",
+              kept == [_GLUED_ERROR_WITH_COLON], f"kept {kept}")
+    for name, player in _players():
+        run: list[str] = ["FATAL: bad.asm(2):", "    something went wrong"]
+        kept = _kept_after_build_start(player, run)
+        check(f"{name}: an intact FATAL header and its detail are kept", kept == run, f"kept {kept}")
+    for name, player in _players():
+        kept = _kept_after_build_start(player, _ERROR_PAIR)
+        check(f"{name}: an intact error pair is kept", kept == _ERROR_PAIR, f"kept {kept}")
+    for name, player in _players():
+        kept = _kept_after_build_start(player, [_MAKE_FAILURE])
+        check(f"{name}: a make failure line is kept", kept == [_MAKE_FAILURE], f"kept {kept}")
+    for name, player in _players():
+        detail: list[str] = [_ERROR_PAIR[1]]
+        kept = _kept_after_build_start(player, detail)
+        check(f"{name}: an error-like detail line with no header open is dropped",
+              kept == [], f"kept {kept}")
+
+
 def main() -> int:
     test_offsets_resolve()
     test_a_non_save_is_refused()
@@ -718,8 +833,13 @@ def main() -> int:
     test_a_real_sym_carries_these_symbols()
     test_a_quiet_build_drops_a_warning_with_its_detail()
     test_a_build_streams_only_the_error_pair_to_the_screen()
+    test_an_interleaved_warning_is_dropped()
+    test_a_glued_error_header_is_kept()
+    test_a_build_streams_glued_errors_and_no_interleaved_warnings()
+    test_guards_around_the_interleaved_warning_rule()
 
     print()
+    print(f"{_gap_counts['known']} expected failure(s), {_gap_counts['closed']} closed")
     if FAILED:
         print(f"{FAILED} check(s) FAILED")
         return 1
