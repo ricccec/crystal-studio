@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from . import box
 from .metrics import Metrics
 

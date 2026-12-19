@@ -3,8 +3,8 @@
 Pure functions: each returns `(columns, rows)`, so the contents of every tab can
 be tested without starting a terminal and the widgets stay dumb. Nothing here
 opens a file — and nothing here parses one either. Each tab's input is a
-**declared record** (:class:`crystal_studio_api.Npc`, :class:`crystal_studio_api.Warp`,
-:class:`crystal_studio_api.WildMon`, …) out of the contract package: that side declares
+**declared record** (:class:`crystal_studio_sdk.contract.Npc`, :class:`crystal_studio_sdk.contract.Warp`,
+:class:`crystal_studio_sdk.contract.WildMon`, …) out of the contract package: that side declares
 the vocabulary, an adapter fills it in from whatever its grammar happens to be,
 and this side renders six lists it is handed and never learns what a
 `person_event` is.
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from crystal_studio_api import (UNSAID, Attributes, Link, Npc, Prop, Ref, Roof,
+from crystal_studio_sdk.contract import (UNSAID, Attributes, Link, Npc, Prop, Ref, Roof,
                         Signpost, Trainer, Trigger, Warp, WildMon)
 from pret_toolkit.shared.coords import Tile
 

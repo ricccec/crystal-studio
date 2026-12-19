@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from rich.text import Text
 
-from crystal_studio_api import Action
+from crystal_studio_sdk.contract import Action
 from .grid import MapGrid
 from .maplist import MapList
 from .screens import Confirm, Findings, Form, History, Picker

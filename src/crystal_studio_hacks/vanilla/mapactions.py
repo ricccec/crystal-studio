@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_api import (DIRECTIONS, MAPS, Action, ActionError, Field,
+from crystal_studio_sdk.contract import (DIRECTIONS, MAPS, Action, ActionError, Field,
                                Result)
 from . import connections
 

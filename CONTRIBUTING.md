@@ -2,14 +2,14 @@
 
 This page is for working on Crystal Studio's own source. To make the IDE
 support another disassembly, you don't need to change anything in this repo: just write an adapter
-with [crystal-studio-api](https://github.com/ricccec/crystal-studio-api).
+with [crystal-studio-sdk](https://github.com/ricccec/crystal-studio-sdk).
 
 Bug reports go to the [issue tracker](https://github.com/ricccec/crystal-studio/issues).
 
 ## Setting up
 
 Clone the repository and install it in editable mode, with the static-check
-tools. Name `pret-toolkit` and `crystal-studio-api` by URL,
+tools. Name `pret-toolkit` and `crystal-studio-sdk` by URL,
 because neither is on PyPI:
 
 ```bash
@@ -17,7 +17,7 @@ git clone https://github.com/ricccec/crystal-studio
 cd crystal-studio
 python3 -m venv .venv && . .venv/bin/activate
 pip install git+https://github.com/ricccec/pret-toolkit \
-            git+https://github.com/ricccec/crystal-studio-api \
+            git+https://github.com/ricccec/crystal-studio-sdk \
             -e '.[checks]'
 ```
 
@@ -38,12 +38,12 @@ The distribution ships two Python packages:
 It depends on:
 
 - [pret-toolkit](https://github.com/ricccec/pret-toolkit): disassembly tooling.
-- [crystal-studio-api](https://github.com/ricccec/crystal-studio-api): the plugin contract.
+- [crystal-studio-sdk](https://github.com/ricccec/crystal-studio-sdk): the plugin contract.
 - [Textual](https://github.com/Textualize/textual): the terminal UI framework.
 - [Rich](https://github.com/Textualize/rich): terminal rendering.
 
 The IDE never imports an adapter, and no adapter imports the IDE: both meet only
-at crystal-studio-api. [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools)
+at crystal-studio-sdk. [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools)
 is a separate package for that reason, and neither project depends on the other.
 
 ## Running the tests

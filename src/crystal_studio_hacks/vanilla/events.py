@@ -29,7 +29,7 @@ from typing import Callable
 
 from pret_toolkit.shared import coords
 from pret_toolkit.shared.coords import Tile
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from . import dialogue, eventblock
 
 _TOP_LABEL = re.compile(r"^(\w+):{1,2}")

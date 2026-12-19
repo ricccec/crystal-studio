@@ -267,7 +267,7 @@ install_studio() {
     step 3 "Installing Crystal Studio ($REF)"
     run "$UV" tool install --reinstall \
         "git+$GITHUB/crystal-studio@$REF" \
-        --with "git+$GITHUB/crystal-studio-api@$REF" \
+        --with "git+$GITHUB/crystal-studio-sdk@$REF" \
         --with "git+$GITHUB/pret-toolkit@$REF"
     STUDIO="$("$UV" tool dir --bin 2>/dev/null || printf '%s' "$BIN_DIR")/crystal-studio"
 }

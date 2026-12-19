@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import crystal_studio_api as contract
-from crystal_studio_api import UNSAID
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import UNSAID
 from ..vanilla import read as vanilla_read
 from ..vanilla.catalog import MapStyle, RoofColors, lines
 from . import events, metrics, swatches

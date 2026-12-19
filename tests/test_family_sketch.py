@@ -28,8 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_api import mount as m  # noqa: E402
-from crystal_studio_api import ActionError  # noqa: E402
+from crystal_studio_sdk.contract import mount as m  # noqa: E402
+from crystal_studio_sdk.contract import ActionError  # noqa: E402
 from pret_toolkit.asmedit import mapnew  # noqa: E402
 
 #: The trees to try, and one real map in each to borrow a grid and a tileset

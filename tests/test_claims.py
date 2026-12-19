@@ -22,8 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
-from crystal_studio_api.mount import Claims, NearMiss, find_claims  # noqa: E402
-from crystal_studio_api import Hack  # noqa: E402
+from crystal_studio_sdk.contract.mount import Claims, NearMiss, find_claims  # noqa: E402
+from crystal_studio_sdk.contract import Hack  # noqa: E402
 from crystal_studio_hacks.maplabels import top_level_labels  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
 from crystal_studio_hacks.vanilla import claim as vanilla_claim  # noqa: E402

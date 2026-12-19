@@ -35,8 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
-from crystal_studio_api import Hack  # noqa: E402
-from crystal_studio_api.mount import (AmbiguousTree, NearMiss, UnknownTree,  # noqa: E402
+from crystal_studio_sdk.contract import Hack  # noqa: E402
+from crystal_studio_sdk.contract.mount import (AmbiguousTree, NearMiss, UnknownTree,  # noqa: E402
                                       ask_adapter)
 from crystal_studio import Session  # noqa: E402
 
@@ -65,7 +65,7 @@ def claims(root):
 DECLINING_FORK = f'''\
 from pathlib import Path
 
-from crystal_studio_api.mount import NearMiss
+from crystal_studio_sdk.contract.mount import NearMiss
 
 
 def claims(root):

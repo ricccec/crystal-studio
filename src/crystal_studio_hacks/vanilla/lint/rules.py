@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from crystal_studio_api import Diagnostic, Severity
+from crystal_studio_sdk.contract import Diagnostic, Severity
 from pret_toolkit.shared import textfit
 from .. import charmap
 

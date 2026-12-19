@@ -41,7 +41,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from pret_toolkit.shared.edits import Edit
-from crystal_studio_api import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import Action, ActionError, Field, Result
 from . import box, dialogue
 from .box import Box
 from .catalog import MAP_FOLDER, labels_by_const

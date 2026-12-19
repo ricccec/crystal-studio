@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pret_toolkit.asmedit import regions
-from crystal_studio_api import ActionError
+from crystal_studio_sdk.contract import ActionError
 
 if TYPE_CHECKING:                      # pragma: no cover
     from .eventblock import EventBlock

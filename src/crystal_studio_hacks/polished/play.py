@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from pret_toolkit.shared.symfile import SymFile
-from crystal_studio_api import PlayError
+from crystal_studio_sdk.contract import PlayError
 from ..vanilla import play as vanilla_play
 from ..vanilla.catalog import dims, labels_by_const, lines
 from . import savefile
@@ -35,7 +35,7 @@ _ASSIGN = re.compile(r"^\s*(NAME|MODIFIERS|VERSION|EXTENSION)\s*:?=\s*(.*?)\s*$"
 
 
 class Player(vanilla_play.Player):
-    """Polished's :class:`crystal_studio_api.Plays`: `make` a polishedcrystal ROM, patch its
+    """Polished's :class:`crystal_studio_sdk.contract.Plays`: `make` a polishedcrystal ROM, patch its
     save to stand on a map, open SameBoy. Holds the emulator across boots so a
     second boot replaces the window rather than opening another.
 

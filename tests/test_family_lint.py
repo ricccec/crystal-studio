@@ -31,14 +31,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_api import mount as hackmount  # noqa: E402
-import crystal_studio_api as seam  # noqa: E402
+from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
+import crystal_studio_sdk.contract as seam  # noqa: E402
 from crystal_studio_hacks.polished import lint as polished_lint  # noqa: E402
 from crystal_studio_hacks.polished import metrics as polished_metrics  # noqa: E402
 from crystal_studio_hacks.vanilla import box, lint, metrics  # noqa: E402
 from crystal_studio_hacks.vanilla.lint import dialogue, rules  # noqa: E402
-from crystal_studio_api import Severity  # noqa: E402
-from crystal_studio_api.suppressions import apply_suppressions  # noqa: E402
+from crystal_studio_sdk.contract import Severity  # noqa: E402
+from crystal_studio_sdk.contract.suppressions import apply_suppressions  # noqa: E402
 
 VANILLA = paths.find_checkout("pokecrystal")
 POLISHED = paths.find_checkout("polishedcrystal")

@@ -18,8 +18,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from pret_toolkit.shared.mapindex import first_listed_map
-from crystal_studio_api import Hack
-from crystal_studio_api.mount import NearMiss
+from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract.mount import NearMiss
 from ..maplabels import top_level_labels
 from .events import HEAD_ANCHOR
 
@@ -58,7 +58,7 @@ def _reason_not_at_head(label: str, labels: list[str]) -> str:
 
 
 def build(root: Path) -> Hack:
-    """The polished :class:`crystal_studio_api.Hack`: vanilla's reader and writer,
+    """The polished :class:`crystal_studio_sdk.contract.Hack`: vanilla's reader and writer,
     derived.
 
     `measures` is asked of the tree exactly as vanilla asks it, over polished's

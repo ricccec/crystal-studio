@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 
 from pret_toolkit.shared import coords
 from pret_toolkit.shared.edits import Edit
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from . import tables
-from crystal_studio_api import Action, Result
+from crystal_studio_sdk.contract import Action, Result
 
 @dataclass(frozen=True)
 class MapRef:

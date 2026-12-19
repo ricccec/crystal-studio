@@ -39,7 +39,7 @@ import difflib
 from pathlib import Path
 
 from pret_toolkit.shared.constants import ConstSet, read_set
-from crystal_studio_api import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import Action, ActionError, Field, Result
 from pret_toolkit.asmedit.editvocab import Change, EditError, same
 from pret_toolkit.asmedit.macroline import find_macro_args, splice_macro_args
 from .newmap import FamilyNewMap

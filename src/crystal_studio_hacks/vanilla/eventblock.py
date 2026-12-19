@@ -48,7 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pret_toolkit.shared.edits import Edit
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 
 #: The four lists, in the order every map file writes them. The key is the
 #: word the read adapter's handles carry — ``("bg", 3)`` names the fourth

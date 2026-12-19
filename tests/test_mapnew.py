@@ -284,8 +284,8 @@ def test_seam() -> None:
     macro wants a palette.
     """
     print("\n== the seam ==")
-    from crystal_studio_api import mount
-    import crystal_studio_api as actions
+    from crystal_studio_sdk.contract import mount
+    import crystal_studio_sdk.contract as actions
 
     forms = {}
     for name, root in (("vanilla", VANILLA), ("polished", POLISHED)):

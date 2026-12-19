@@ -57,8 +57,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import crystal_studio_api as contract
-from crystal_studio_api import Field
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import Field
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.mapnew import NewMap
 from pret_toolkit.asmedit.mapresize import MapShape

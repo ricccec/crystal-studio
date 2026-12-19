@@ -21,10 +21,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_api import mount as hackmount  # noqa: E402
+from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
 from pret_toolkit.shared.coords import Tile  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
-import crystal_studio_api as contract  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio import tables  # noqa: E402
 from crystal_studio.session import Session, SessionError  # noqa: E402
 
@@ -712,24 +712,24 @@ def test_the_base_imports_no_adapter() -> None:
     """
     import ast
     import inspect
-    from crystal_studio_api import action as action_module
+    from crystal_studio_sdk.contract import action as action_module
     print("\nthe neutral base stays neutral")
     # Asked of the module Python will actually import, not of a file at a path
-    # this repo happens to contain: `crystal_studio_api` is a separate
+    # this repo happens to contain: `crystal_studio_sdk.contract` is part of a separate
     # distribution, so a repo-relative read finds nothing. `inspect.getsource`
     # follows the import instead.
     tree = ast.parse(inspect.getsource(action_module))
-    deps = []
+    deps: list[str] = []
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom):
             deps.append("." * n.level + (n.module or ""))
         elif isinstance(n, ast.Import):
             deps += [a.name for a in n.names]
     bad = [d for d in deps if "hacks" in d or "asmedit" in d]
-    check("crystal_studio_api/action.py imports no adapter and no asm editor", not bad, str(bad))
+    check("crystal_studio_sdk/contract/action.py imports no adapter and no asm editor", not bad, str(bad))
     check("it still exports what a family action needs",
           all(hasattr(__import__(
-              "crystal_studio_api", fromlist=["x"]), n)
+              "crystal_studio_sdk.contract", fromlist=["x"]), n)
               for n in ("Action", "ActionError", "Field", "Result", "ITEMS")))
 
 
@@ -788,7 +788,7 @@ def test_real_choices(root: Path, name: str) -> None:
         print(f"\n(skipping its choices: {paths.explain_missing_checkout(name)})")
         return
     print(f"\n{name}: every constant its maps use is a constant it offers")
-    import crystal_studio_api as actions
+    import crystal_studio_sdk.contract as actions
 
     hack = hackmount.mount(root)
     consts = tuple(hack.reads.maps().values())
@@ -1028,7 +1028,7 @@ def test_editing_round_trips(root: Path, name: str, anchor: str, shape) -> None:
 def test_every_form_names_its_fields() -> None:
     """Building an action and running it never asks for its fields; only
     opening its form does. So ask every registered form, in both dialects."""
-    from crystal_studio_api import Field
+    from crystal_studio_sdk.contract import Field
     from crystal_studio_hacks.vanilla import actions as fa
     from crystal_studio_hacks.polished import actions as pa
     print("\nevery registered form can say what its fields are")
@@ -1054,7 +1054,7 @@ def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:
     the flag into the quantity, so it refuses and names the line — the same
     choice `read_set` makes about a constant `PURGE` took away."""
     from crystal_studio_hacks.polished import actions as pa
-    from crystal_studio_api import ActionError
+    from crystal_studio_sdk.contract import ActionError
     print("\nan object_event whose trailing args mean something else refuses")
     src = root / "maps/TownA.asm"
     text = src.read_text()
@@ -1083,7 +1083,7 @@ def test_adding_an_entry(root: Path) -> None:
     assembling: a name on a partially-named const list would take an ordinal
     that belongs to somebody else."""
     from crystal_studio_hacks.vanilla import actions as fa
-    from crystal_studio_api import ActionError
+    from crystal_studio_sdk.contract import ActionError
     print("\nadding an entry: three lists cross, and the fourth says why not")
 
     warp = fa.VANILLA_ADDERS["warp"][0]("TOWN_A", y="3", x="4",
@@ -1200,7 +1200,7 @@ def test_the_resize_form(root: Path) -> None:
     near-duplicates, because the forms are.
     """
     print("\nthe family resize form asks the same thing the mechanism does")
-    from crystal_studio_api import ActionError
+    from crystal_studio_sdk.contract import ActionError
     from crystal_studio_hacks.vanilla.resize import VANILLA
     from pret_toolkit.asmedit import mapresize as MR
 

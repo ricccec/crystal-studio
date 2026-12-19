@@ -52,9 +52,9 @@ from textual.widgets import Button, Input, Label, OptionList, Static, TextArea
 
 from .speech import Dialogue
 
-from crystal_studio_api import Action, ActionError, Field
+from crystal_studio_sdk.contract import Action, ActionError, Field
 from ..combo import Combo
-from crystal_studio_api import Ref
+from crystal_studio_sdk.contract import Ref
 from ..session import Draft, Preview, Session
 
 #: Fields the grid can answer for you. The cursor is *on* the tile; making you

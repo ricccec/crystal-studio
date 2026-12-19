@@ -10,8 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import crystal_studio_api as contract
-from crystal_studio_api import ActionError
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import ActionError
 from . import events, measures, metrics, swatches
 from . import catalog
 from .catalog import MAP_FOLDER, RoofColors, labels_by_const

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_api import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import Action, ActionError, Field, Result
 from pret_toolkit.shared.edits import Edit
 from pret_toolkit.asmedit import mapresize
 from pret_toolkit.asmedit.mapresize import MapShape, Standing

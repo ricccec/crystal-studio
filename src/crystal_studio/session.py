@@ -37,20 +37,20 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from crystal_studio_api import Diagnostic, Severity
-from crystal_studio_api import PlayError, Refused
+from crystal_studio_sdk.contract import Diagnostic, Severity
+from crystal_studio_sdk.contract import PlayError, Refused
 from pret_toolkit.shared import caches, world
 from pret_toolkit.shared.edits import StaleEdit, apply_edits
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from . import prefs, reader, undo
 from .adapterchoice import mount_chosen
-from crystal_studio_api import Action
+from crystal_studio_sdk.contract import Action
 # The shapes of the answers — see `model.py`. Re-exported, because whatever wants
 # a `MapData` wants it *from the session*: the session is the only thing that can
 # hand it one, and the split between the two files is a size, not a boundary.
 from .model import (Applied, Draft, Finding, MapData, MapGeometry, MapRef,
                     Mutation, Preview)
-from crystal_studio_api import Measured, TextPreview, TextRef
+from crystal_studio_sdk.contract import Measured, TextPreview, TextRef
 
 __all__ = ["Applied", "Draft", "Finding", "MapData", "MapGeometry", "MapRef",
            "Measured", "Mutation", "Preview", "Session", "SessionError",

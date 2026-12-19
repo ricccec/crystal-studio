@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from ..vanilla.swatches import CLASSES, QUADS, day_colors
 
 

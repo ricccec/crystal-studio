@@ -30,7 +30,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from pret_toolkit.shared.edits import Edit
-from crystal_studio_api import FLAGS, ITEMS, ActionError, Field, Result
+from crystal_studio_sdk.contract import FLAGS, ITEMS, ActionError, Field, Result
 from pret_toolkit.asmedit import blocks, flagalloc
 from ..vanilla import eventblock as eb
 from ..vanilla.entry import Entry

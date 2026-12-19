@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import crystal_studio_api as contract
-from crystal_studio_api import (FLAGS, MOVEMENTS, PALETTES, SPRITES, Action,
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import (FLAGS, MOVEMENTS, PALETTES, SPRITES, Action,
                                ActionError, Field, Result)
 from . import eventblock as eb
 from .catalog import MAP_FOLDER, labels_by_const

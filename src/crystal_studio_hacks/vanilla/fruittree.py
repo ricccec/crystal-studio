@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_api import ITEMS, ActionError, Field, Result
+from crystal_studio_sdk.contract import ITEMS, ActionError, Field, Result
 from pret_toolkit.asmedit import blocks, fruittrees, regions
 from . import eventblock as eb
 from .entry import Entry

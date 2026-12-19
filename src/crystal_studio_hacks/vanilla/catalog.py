@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 
 #: The folder a map's `.asm` and `.blk` live in, under the tree's root.
 MAP_FOLDER = "maps"

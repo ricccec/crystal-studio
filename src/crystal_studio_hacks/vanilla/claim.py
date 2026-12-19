@@ -19,8 +19,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from pret_toolkit.shared.mapindex import first_listed_map
-from crystal_studio_api import Hack
-from crystal_studio_api.mount import NearMiss
+from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract.mount import NearMiss
 from ..maplabels import top_level_labels
 from .eventblock import TAIL_ANCHOR
 
@@ -60,12 +60,12 @@ def _reason_not_at_tail(label: str, labels: list[str]) -> str:
 
 
 def build(root: Path) -> Hack:
-    """The vanilla :class:`crystal_studio_api.Hack`: a reader, a writer, a text linter,
+    """The vanilla :class:`crystal_studio_sdk.contract.Hack`: a reader, a writer, a text linter,
     build-and-boot, and now the tile ruler under the reword box.
 
     `measures` is read off the tree, not written down here. The dialogue font
     being fixed-width is what makes the count *exact*, since
-    :class:`crystal_studio_api.Measured` is denominated in tiles. What
+    :class:`crystal_studio_sdk.contract.Measured` is denominated in tiles. What
     genuinely cannot be measured is a checkout with no charmap and no engine file
     to read them out of, so that is what is asked, and a tree that fails it gets a
     reader with no `measure` on it rather than one that would crash on a

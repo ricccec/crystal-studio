@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_api import (CLASSES, FLAGS, MOVEMENTS, PALETTES, PARTIES,
+from crystal_studio_sdk.contract import (CLASSES, FLAGS, MOVEMENTS, PALETTES, PARTIES,
                                SPRITES, ActionError, Field, Result)
 from pret_toolkit.asmedit import blocks, flagalloc, regions, trainerroster
 from . import eventblock as eb

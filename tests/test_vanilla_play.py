@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from crystal_studio_api import Plays  # noqa: E402
+from crystal_studio_sdk.contract import Plays  # noqa: E402
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_hacks.vanilla import savefile  # noqa: E402
 from pret_toolkit.shared.symfile import Symbol, SymFile  # noqa: E402
@@ -224,7 +224,7 @@ def test_targets_are_read_from_the_makefile() -> None:
     import tempfile  # noqa: PLC0415
 
     from crystal_studio_hacks.vanilla import play  # noqa: PLC0415
-    from crystal_studio_api import PlayError  # noqa: PLC0415
+    from crystal_studio_sdk.contract import PlayError  # noqa: PLC0415
 
     print("\nvanilla's targets are the Makefile's `roms :=` list, read not guessed")
     makefile = (

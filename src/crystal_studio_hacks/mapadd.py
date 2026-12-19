@@ -43,10 +43,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from pret_toolkit.asmedit import mapnew
 from pret_toolkit.asmedit.placement import Placement
-from crystal_studio_api import (BLOCK_SECTIONS, BLOCKS, GROUPS, SCRIPT_SECTIONS,
+from crystal_studio_sdk.contract import (BLOCK_SECTIONS, BLOCKS, GROUPS, SCRIPT_SECTIONS,
                         Action, ActionError, Field, Result)
 
 #: The blobs a family map places, and the field and choice-kind each one gets.

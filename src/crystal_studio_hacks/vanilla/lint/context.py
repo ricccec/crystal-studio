@@ -19,8 +19,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
 
-from crystal_studio_api import Diagnostic
-from crystal_studio_api.suppressions import apply_suppressions
+from crystal_studio_sdk.contract import Diagnostic
+from crystal_studio_sdk.contract.suppressions import apply_suppressions
 from .. import box
 from ..box import Box
 from ..catalog import MAP_FOLDER

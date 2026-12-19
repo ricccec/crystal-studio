@@ -21,8 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_api import mount as hackmount  # noqa: E402
-import crystal_studio_api as contract  # noqa: E402
+from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio import tables  # noqa: E402
 from crystal_studio.session import Session  # noqa: E402
 from crystal_studio_hacks.vanilla.write import Writer  # noqa: E402

@@ -11,8 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
-import crystal_studio_api as contract
-from crystal_studio_api import Action, ActionError, Ref, Refused, Result
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import Action, ActionError, Ref, Refused, Result
 from pret_toolkit.asmedit import warpdel
 from pret_toolkit.asmedit.warpdel import DeadDoor, WarpGrammar, WarpMacro
 from .catalog import MAP_FOLDER

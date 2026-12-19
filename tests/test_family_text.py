@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_hacks.vanilla import box, dialogue, events, text  # noqa: E402
-from crystal_studio_api import ActionError  # noqa: E402
+from crystal_studio_sdk.contract import ActionError  # noqa: E402
 
 VANILLA = paths.find_checkout("pokecrystal")
 POLISHED = paths.find_checkout("polishedcrystal")

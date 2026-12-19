@@ -56,7 +56,7 @@ from pret_toolkit.asmedit.mapresize import Standing  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 from pret_toolkit.shared import caches, make, paths  # noqa: E402
 from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
-import crystal_studio_api as contract  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
 from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402

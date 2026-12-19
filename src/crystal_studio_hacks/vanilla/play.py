@@ -27,7 +27,7 @@ from pret_toolkit.shared import make
 from pret_toolkit.shared.emulator import Emulator
 from pret_toolkit.shared.devtools import make_devtools_dir
 from pret_toolkit.shared.symfile import SymFile
-from crystal_studio_api import PlayError
+from crystal_studio_sdk.contract import PlayError
 from . import catalog, savefile
 
 #: The line in the `Makefile` that opens the list of ROMs `make` knows how to
@@ -46,7 +46,7 @@ _BUILD_ENV = {"RGBDS": ""}
 
 
 class Player:
-    """Vanilla's :class:`crystal_studio_api.Plays`: `make` a pokecrystal ROM, patch its save
+    """Vanilla's :class:`crystal_studio_sdk.contract.Plays`: `make` a pokecrystal ROM, patch its save
     to stand on a map, open SameBoy. Holds the emulator across boots so a second
     boot replaces the window rather than opening another."""
 

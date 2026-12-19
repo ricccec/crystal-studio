@@ -11,8 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from crystal_studio_api import Hack
-from crystal_studio_api.mount import (Claims, NearMiss, UnknownTree, ask_adapter,
+from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract.mount import (Claims, NearMiss, UnknownTree, ask_adapter,
                                       find_claims, mount)
 
 from . import prefs

@@ -13,8 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import crystal_studio_api as contract
-from crystal_studio_api import Ref, Refused
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import Ref, Refused
 from pret_toolkit.shared.constants import ConstSet, read_set
 from pret_toolkit.asmedit import regions, trainerroster
 from pret_toolkit.asmedit.warpdel import WarpGrammar
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 _Adders = dict[str, tuple[type[Entry], ...]]
 _Editors = dict[str, type[Entry]]
 
-#: What a family form may offer, by the field vocabulary `crystal_studio_api/choices.py`
+#: What a family form may offer, by the field vocabulary `crystal_studio_sdk/contract/choices.py`
 #: names. The keys are field *kinds*, not answers: naming one here says this
 #: dialect can enumerate that sort of thing, and a kind absent from this map
 #: answers `[]`, which the form renders as a plain text box.
@@ -276,7 +276,7 @@ class Writer:
     # -- what a selected row can do ------------------------------------------- #
     def deletion(self, label: str, const: str, ref: Ref) -> Any:
         """The action `d` would run on this row — or the reason there isn't one."""
-        from crystal_studio_api import Refused
+        from crystal_studio_sdk.contract import Refused
         if ref.what == "map":
             raise Refused("deleting a whole map is not something this does.")
         if ref.what == "connection":

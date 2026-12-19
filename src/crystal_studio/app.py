@@ -57,7 +57,7 @@ from .flow import Flow
 from .grid import MapGrid
 from .maplist import MapList
 from .menubar import MenuBar, MenuHost
-from crystal_studio_api import Ref
+from crystal_studio_sdk.contract import Ref
 from .screens import Build, Form, Picker
 from .session import Draft, MapData, Session, SessionError, TextRef
 from .status import Banner, Centre, Diagnostics, Where

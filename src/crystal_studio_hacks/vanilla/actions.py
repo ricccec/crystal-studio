@@ -50,7 +50,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_api import FACINGS, MAPS, ActionError, Field, Result
+from crystal_studio_sdk.contract import FACINGS, MAPS, ActionError, Field, Result
 from pret_toolkit.asmedit import regions
 from . import eventblock as eb
 from .catalog import MAP_FOLDER

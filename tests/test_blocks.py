@@ -33,7 +33,7 @@ from crystal_studio_hacks.polished import actions as pa  # noqa: E402
 from crystal_studio_hacks.vanilla import actions as fa  # noqa: E402
 from crystal_studio_hacks.vanilla import eventblock as eb  # noqa: E402
 from crystal_studio_hacks.vanilla.catalog import labels_by_const  # noqa: E402
-from crystal_studio_api import ActionError  # noqa: E402
+from crystal_studio_sdk.contract import ActionError  # noqa: E402
 from pret_toolkit.asmedit import blocks as B  # noqa: E402
 
 VANILLA = paths.find_checkout("pokecrystal")

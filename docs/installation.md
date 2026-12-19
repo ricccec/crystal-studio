@@ -53,7 +53,7 @@ Crystal Studio and its dependencies are distributed directly from Git repositori
 ```bash
 pip install \
     git+https://github.com/ricccec/pret-toolkit \
-    git+https://github.com/ricccec/crystal-studio-api \
+    git+https://github.com/ricccec/crystal-studio-sdk \
     git+https://github.com/ricccec/crystal-studio
 ```
 

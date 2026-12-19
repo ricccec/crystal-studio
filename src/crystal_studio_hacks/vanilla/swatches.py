@@ -6,7 +6,7 @@ eight names per tile in `gfx/tileset_palette_maps.asm` — and `bg_tiles.pal`
 says what each class looks like. A block is 4×4 tiles and a swatch quadrant
 is its 2×2 corner, so a quadrant's color is the average of its four tiles'
 class colors: honest degradation, exactly what the `Swatch` alias in
-`crystal_studio_api/blocks.py` licenses an adapter without decoded graphics to do.
+`crystal_studio_sdk/contract/blocks.py` licenses an adapter without decoded graphics to do.
 
 The day palette is the one shown. Morn and nite exist in the file; a picker
 would be a feature, a hardcoded *time* is just a choice of daylight.
@@ -18,7 +18,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 
 #: bg_tiles.pal line order within each time-of-day section.
 CLASSES = ("GRAY", "RED", "GREEN", "WATER", "YELLOW", "BROWN", "ROOF", "TEXT")

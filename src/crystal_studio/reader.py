@@ -22,7 +22,7 @@ the person looking for the break is the worst thing this could do.
 
 from __future__ import annotations
 
-import crystal_studio_api as contract
+import crystal_studio_sdk.contract as contract
 from . import tables
 from .model import MapData, MapGeometry
 

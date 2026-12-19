@@ -32,7 +32,7 @@ Instead of hardcoding game-specific behavior, Crystal Studio delegates it to plu
                             (the IDE)
                                 │
                                 ▼
-                       crystal-studio-api
+                       crystal-studio-sdk
                                 ▲
         ┌───────────────┬───────┴───────┬───────────────┐
         │               │               │               │
@@ -50,7 +50,7 @@ The following adapters are currently available:
 | [Polished Crystal](https://github.com/Rangi42/polishedcrystal) | Bundled |
 | [Pokémon Prism](https://github.com/ricccec/pokeprism) | [pokeprism-devtools](https://github.com/ricccec/pokeprism-devtools) |
 
-To add support for another disassembly, write an adapter with the [crystal-studio-api](https://github.com/ricccec/crystal-studio-api) package. Crystal Studio itself doesn't change.
+To add support for another disassembly, write an adapter with the [crystal-studio-sdk](https://github.com/ricccec/crystal-studio-sdk) package. Crystal Studio itself doesn't change.
 
 ## AI disclosure
 
