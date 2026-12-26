@@ -11,8 +11,8 @@ from pathlib import Path
 from pret_toolkit.shared import paths
 
 from . import adapterchoice
-from .adapterchoice import (Claimants, FirstAnswer, NoClaimant, Opened,
-                            SavedAdapterFailed)
+from .adapterchoice import (AdapterFailed, Claimants, FirstAnswer, NoClaimant,
+                            Opened, SavedAdapterFailed, StudioResult)
 from .app import Studio
 from .opening import AskMode, OpeningApp
 
@@ -62,13 +62,15 @@ def open_until_done(
     root: Path,
     hack_path: Path | None,
     ask_adapter_name: Callable[[Path, Path | None, FirstAnswer | None, AskMode], str | None],
-    run_studio: Callable[[Path, Path | None, str], str | None],
+    run_studio: Callable[[Path, Path | None, str], StudioResult],
 ) -> int:
     """Open the tree, asking first when it cannot be decided. The studio ends
     with `CHANGE_ADAPTER` when the user wants another adapter; then every adapter
-    is asked, and backing out of that keeps the adapter the studio had. The exit
-    code is 0 once the studio ends, 1 when the user backs out before it opens,
-    2 on a refusal."""
+    is asked, and backing out of that keeps the adapter the studio had. When the
+    adapter fails, at the opening or on a re-read, the user is shown why and
+    asked for another. The exit code is 0 once the user quits the studio, 1 when
+    the user backs out before it opens or after the adapter failed, even a
+    studio that had been open, and 2 on a refusal."""
     decided: Open | Ask | Refuse = decide(root, hack_path)
     if isinstance(decided, Refuse):
         sys.stderr.write(f"crystal-studio: {decided.message}\n")
@@ -77,10 +79,29 @@ def open_until_done(
                         else ask_adapter_name(root, hack_path, decided.first_answer, "opening"))
     if name is None:
         return _QUIT_EXIT_CODE
-    while run_studio(root, hack_path, name) == adapterchoice.CHANGE_ADAPTER:
-        changed: str | None = ask_adapter_name(root, hack_path, None, "change")
-        name = name if changed is None else changed
+    while (result := _run_studio_to_result(run_studio, root, hack_path, name)) is not None:
+        failed: SavedAdapterFailed | None = (
+            result if isinstance(result, SavedAdapterFailed) else None)
+        mode: AskMode = "change" if failed is None else "opening"
+        answer: str | None = ask_adapter_name(root, hack_path, failed, mode)
+        if answer is None and failed is not None:
+            return _QUIT_EXIT_CODE
+        name = name if answer is None else answer
     return 0
+
+
+def _run_studio_to_result(
+    run_studio: Callable[[Path, Path | None, str], StudioResult],
+    root: Path,
+    hack_path: Path | None,
+    name: str,
+) -> StudioResult:
+    """What the studio ended with; an adapter that fails while the studio is
+    being opened ends it too."""
+    try:
+        return run_studio(root, hack_path, name)
+    except AdapterFailed as failed:
+        return SavedAdapterFailed(failed.reason)
 
 
 def _ask_in_terminal(root: Path, hack_path: Path | None, first_answer: FirstAnswer | None,
@@ -88,7 +109,7 @@ def _ask_in_terminal(root: Path, hack_path: Path | None, first_answer: FirstAnsw
     return OpeningApp(root, hack_path, first_answer, mode).run()
 
 
-def _run_studio(root: Path, hack_path: Path | None, adapter: str) -> str | None:
+def _run_studio(root: Path, hack_path: Path | None, adapter: str) -> StudioResult:
     return Studio(root, hack_path, adapter=adapter).run()
 
 

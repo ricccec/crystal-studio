@@ -15,7 +15,7 @@ from textual.containers import Horizontal
 from textual.message import Message
 from textual.widgets import Static
 
-from .adapterchoice import CHANGE_ADAPTER
+from .adapterchoice import CHANGE_ADAPTER, StudioResult
 from .screens import Picker
 
 MENU_TITLE = "Settings"
@@ -50,7 +50,7 @@ class MenuBar(Horizontal):
         self.post_message(MenuBar.Opened())
 
 
-class MenuHost(App[str | None]):
+class MenuHost(App[StudioResult]):
     """An app that shows a `MenuBar`: a click on `Settings` or F10 opens the
     menu, and a chosen entry ends the app with that entry's result."""
 

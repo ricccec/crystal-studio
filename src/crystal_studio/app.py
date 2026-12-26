@@ -53,6 +53,7 @@ from textual.containers import Horizontal
 from textual.widgets import Footer
 
 from pret_toolkit.shared.coords import Tile
+from .adapterchoice import AdapterFailed, SavedAdapterFailed
 from .flow import Flow
 from .grid import MapGrid
 from .maplist import MapList
@@ -423,15 +424,14 @@ class Studio(Flow, RepoWatch, MenuHost):
     def action_refresh(self) -> None:
         """Read the repo again, because you changed it from outside.
 
-        The studio drops its caches for the files *it* writes, which it can do
-        precisely because it knows what it wrote. It cannot know what you did in an
-        editor, or what a `git pull` did — it can only *notice*, which is what the
-        banner is. This is the key that acts on the noticing: the linter's context,
-        the constants the forms autocomplete from, the map list, the map on screen.
-        All of it, again. And with that, writing is allowed once more.
-        """
+        An adapter that no longer opens the tree ends the studio."""
         self.notify("re-reading the repo…")
-        self.session.reload()
+        try:
+            self.session.reload()
+        except AdapterFailed as failed:
+            result: SavedAdapterFailed = SavedAdapterFailed(failed.reason)
+            self.exit(result)
+            return
         self._swept([])
         self._linted = False
 

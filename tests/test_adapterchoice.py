@@ -853,7 +853,6 @@ def _broken_two_claimant_tree(scratch: Path) -> Path:
     return tree
 
 
-@expected_failure("looking at a saved adapter and looking around build no adapter")
 def _looking_builds_no_adapter(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     fork: Path = _split_fork(scratch)
@@ -865,7 +864,6 @@ def _looking_builds_no_adapter(scratch: Path) -> None:
     need(_built_count(fork) == 0, f"fork was built {_built_count(fork)} time(s) by asking")
 
 
-@expected_failure("mounting the chosen adapter builds that one alone")
 def _mounting_builds_the_chosen_adapter_alone(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     fork: Path = _split_fork(scratch)
@@ -894,7 +892,6 @@ def _handed_files(session: Session) -> ParsedTree:
     return cast(ParsedTree, files)
 
 
-@expected_failure("a session hands its adapter a read-only view of its copy")
 def _a_session_hands_the_adapter_a_view_not_the_copy(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     (tree / NOTES).write_bytes(b"of this tree")
@@ -907,7 +904,6 @@ def _a_session_hands_the_adapter_a_view_not_the_copy(scratch: Path) -> None:
     need(read == b"of this tree", f"the view reads {read!r}, not the tree's file")
 
 
-@expected_failure("a re-read hands the adapter a new, empty copy")
 def _a_reread_hands_the_adapter_a_new_empty_copy(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     notes: Path = tree / NOTES
@@ -954,7 +950,6 @@ def _need_failure_shown(script: _Script, question: int) -> None:
          f"question {question} was asked in {script.modes[question]!r} mode")
 
 
-@expected_failure("a sole claimant that fails at the first opening reaches the dialogs")
 def _a_sole_claimant_that_fails_to_build_reaches_the_dialogs(scratch: Path) -> None:
     tree: Path = _tree_only_fork_claims(scratch)
     script: _SessionScript = _SessionScript([None], [])
@@ -965,7 +960,6 @@ def _a_sole_claimant_that_fails_to_build_reaches_the_dialogs(scratch: Path) -> N
     _need_failure_shown(script, 0)
 
 
-@expected_failure("a saved adapter that fails to build reaches the dialogs, then the pick opens")
 def _a_saved_adapter_that_fails_to_build_reaches_the_dialogs(scratch: Path) -> None:
     tree: Path = _broken_two_claimant_tree(scratch)
     saved: str = json.dumps({SAVED_KEY: "fork"})
@@ -978,7 +972,6 @@ def _a_saved_adapter_that_fails_to_build_reaches_the_dialogs(scratch: Path) -> N
     need(code == 0, f"exit code {code}, not 0")
 
 
-@expected_failure("an adapter picked at the opening that fails to build reaches the dialogs")
 def _an_adapter_picked_at_the_opening_that_fails_reaches_the_dialogs(scratch: Path) -> None:
     tree: Path = _broken_two_claimant_tree(scratch)
     script: _SessionScript = _SessionScript(["fork", None], [])
@@ -989,7 +982,6 @@ def _an_adapter_picked_at_the_opening_that_fails_reaches_the_dialogs(scratch: Pa
     need(code == BACKED_OUT_CODE, f"exit code {code}, not {BACKED_OUT_CODE}")
 
 
-@expected_failure("picking the failed adapter again shows the dialogs again")
 def _picking_the_failed_adapter_again_shows_the_dialogs_again(scratch: Path) -> None:
     tree: Path = _broken_two_claimant_tree(scratch)
     saved: str = json.dumps({SAVED_KEY: "fork"})
@@ -1003,7 +995,6 @@ def _picking_the_failed_adapter_again_shows_the_dialogs_again(scratch: Path) -> 
     need(code == BACKED_OUT_CODE, f"exit code {code}, not {BACKED_OUT_CODE}")
 
 
-@expected_failure("an adapter picked in the settings menu that fails reaches the same dialogs")
 def _an_adapter_picked_in_the_settings_menu_that_fails_reaches_the_dialogs(scratch: Path) -> None:
     tree: Path = _broken_two_claimant_tree(scratch)
     saved: str = json.dumps({SAVED_KEY: "vanilla"})
@@ -1018,7 +1009,6 @@ def _an_adapter_picked_in_the_settings_menu_that_fails_reaches_the_dialogs(scrat
     need(code == BACKED_OUT_CODE, f"exit code {code}, not {BACKED_OUT_CODE}")
 
 
-@expected_failure("a studio that ends on a failed adapter is not a normal quit")
 def _a_studio_that_ends_on_a_failed_adapter_shows_the_dialogs(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     failed: type = _failed_class()
@@ -1040,7 +1030,6 @@ async def _shown_words(app: OpeningApp) -> str:
         return " ".join(str(widget.render()) for widget in app.screen.query(Static))
 
 
-@expected_failure("the dialog of an adapter that failed is titled for this adapter")
 def _the_failure_dialog_is_titled_for_this_adapter(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     failed: type = _failed_class()
@@ -1085,13 +1074,11 @@ def _need_ended_on_failure(result: object, reason_part: str) -> None:
     need(reason_part in reason, f"the reason {reason!r} is not the adapter's")
 
 
-@expected_failure("a re-read that fails to build ends the studio with the reason")
 def _a_reread_that_fails_to_build_ends_the_studio_with_the_reason(scratch: Path) -> None:
     result: object = _result_of_a_reread(scratch, BROKEN_MARKER)
     _need_ended_on_failure(result, BUILD_FAILURE)
 
 
-@expected_failure("a re-read whose adapter no longer claims the tree ends the studio with why")
 def _a_reread_of_a_tree_no_longer_claimed_ends_the_studio_with_the_reason(scratch: Path) -> None:
     result: object = _result_of_a_reread(scratch, GONE_MARKER)
     _need_ended_on_failure(result, FORK_NEAR_MISS_REASON)

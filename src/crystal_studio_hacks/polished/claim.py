@@ -1,30 +1,31 @@
-"""Recognise a polished tree, and if it is one, build its adapter.
+"""Recognise a polished tree, and build polished's adapter for one.
 
 `claims()` asks polished's one question — does the first map file this checkout
 lists *open* with `<Label>_MapScriptHeader:` at the head? — using the same
 opinion-free reads that vanilla uses, and knowing nothing
-of vanilla's tail anchor. What polished is *made of* is `build` below, and
+of vanilla's tail anchor. What polished is *made of* is `build_hack` below, and
 polished is a fork of vanilla, so most of what it is made of is vanilla's,
 imported there rather than reimplemented. That dependency is declared in the
 dependent hack on purpose: polished reads through vanilla's parsers and writes
 through vanilla's `Writer`, and the code states the fork instead of a shared
 middle pretending the two trees are peers. The fork is a build-time relation,
 not a recognition one — polished recognises its own tree alone. Nothing is
-imported until polished claims the tree.
+imported until the adapter is built.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pret_toolkit.shared.mapindex import first_listed_map
-from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract import Hack, ParsedTree
 from crystal_studio_sdk.contract.mount import NearMiss
 from ..maplabels import top_level_labels
 from .events import HEAD_ANCHOR
 
 
-def claims(root: Path) -> Hack | NearMiss:
+def claims(root: Path) -> Literal[True] | NearMiss:
     """Polished's tree, or a near-miss naming the head anchor it looked for.
     A pokecrystal checkout whose first map opens with `<Label>_MapScriptHeader:`,
     that label being the first top-level label of the file, is polished's; one
@@ -36,7 +37,7 @@ def claims(root: Path) -> Hack | NearMiss:
     label, text = src
     labels: list[str] = top_level_labels(text)
     if labels[:1] == [f"{label}{HEAD_ANCHOR}"]:
-        return build(root)
+        return True
     return _near_miss(_reason_not_at_head(label, labels))
 
 
@@ -57,7 +58,7 @@ def _reason_not_at_head(label: str, labels: list[str]) -> str:
             f"so it does not open maps/{label}.asm")
 
 
-def build(root: Path) -> Hack:
+def build_hack(root: Path, files: ParsedTree) -> Hack:
     """The polished :class:`crystal_studio_sdk.contract.Hack`: vanilla's reader and writer,
     derived.
 

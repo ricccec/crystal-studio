@@ -87,7 +87,9 @@ class Session:
         self.world = world.World.stamp(root)
 
     def _mount_adapter(self) -> contract.Hack:
-        return mount_chosen(self.root, self._hack_path, self._adapter)
+        copy: contract.LoadedTree = contract.LoadedTree(self.root)
+        view: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
+        return mount_chosen(self.root, self._hack_path, self._adapter, view)
 
     # -- has the ground moved? ------------------------------------------------ #
     def drifted(self) -> list[str]:
@@ -541,12 +543,10 @@ class Session:
     def reload(self) -> None:
         """Forget everything and read the repo again.
 
-        `_invalidate` drops the caches for the files *we* wrote, which is right
-        and fast — but it can only know about our own writes. The repo is not ours
+        `_invalidate` can only know about our own writes. The repo is not ours
         alone: you add a trainer class in an editor, pull a branch, run
-        `prism-mapfit`. This is what puts the studio back in step, and
-        :meth:`drifted` is what knows when it needs to be — the app sweeps for it
-        on a timer, and every write refuses until it has been done.
+        `prism-mapfit`. This puts the studio back in step, and :meth:`drifted`
+        knows when it needs to be: every write refuses until it has been done.
 
         Everything cached goes — and "everything" is the load-bearing word.
         Dropping this object's caches is not enough: half the `shared` modules
@@ -561,9 +561,9 @@ class Session:
         silently give up that guard instead of exercising it.
         """
         caches.clear()          # which finds `offers._index` too, by discovery
-        # Mounted afresh: the adapter's own state (the linter's context among
-        # it) was derived from the old tree, and a re-read is a re-mount —
-        # through the same `--hack-path` override the session opened with.
+        # Mounted afresh, on a new and empty copy of the files: the adapter's own
+        # state (the linter's context among it) was derived from the old tree.
+        # A re-read is a re-mount, through the same `--hack-path` override.
         self.hack = self._mount_adapter()
         self.ctx = self.hack.ctx
         self._found = None

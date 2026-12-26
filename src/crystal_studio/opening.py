@@ -4,7 +4,7 @@ A small app of its own, run before the studio: the studio's session mounts an
 adapter on construction, and what is being decided here is which one. It exits
 with the adapter's name, or with None when the user backed out. It saves the
 name it exits with. In change mode it asks every adapter at once, since there
-is no saved failure to start from.
+is no failure to start from.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from . import adapterchoice
 from .adapterchoice import Claimants, FirstAnswer, NoClaimant, SavedAdapterFailed
 from .screens import Notice, Picker, Question
 
-_ASK_ELSEWHERE_TITLE = "The saved adapter does not open this tree"
+_ASK_ELSEWHERE_TITLE = "This adapter does not open this tree"
 _OTHER_ADAPTERS_TITLE = "Other adapters"
 _ELSEWHERE_QUESTION = "Look for other adapters?"
 _CONFIRM_TITLE = "One adapter claims this tree"

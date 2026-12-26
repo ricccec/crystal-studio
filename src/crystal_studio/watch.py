@@ -15,6 +15,7 @@ from __future__ import annotations
 from textual import events, on, work
 from textual.app import App
 
+from .adapterchoice import StudioResult
 from .session import Session
 from .status import Banner
 
@@ -25,7 +26,7 @@ from .status import Banner
 WATCH_SECONDS = 5.0
 
 
-class RepoWatch(App[str | None]):
+class RepoWatch(App[StudioResult]):
     """Sweeping the repo for changes, and gating every write on the answer."""
 
     session: Session

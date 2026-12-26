@@ -1,32 +1,33 @@
-"""Recognise a vanilla tree, and if it is one, build its adapter.
+"""Recognise a vanilla tree, and build vanilla's adapter for one.
 
 `claims()` asks vanilla's one question and no other's: does the first map file
 this checkout lists end with `<Label>_MapEvents:` at the tail? The shared read
 that finds *which* file to look at lives in `shared/mapindex`; what the file's
 contents mean is vanilla's alone, and it knows nothing of polished's head anchor
 — they are two independent questions about the same byte. What vanilla is *made
-of* is `build` below: a reader and a writer over a stock pokecrystal checkout,
+of* is `build_hack` below: a reader and a writer over a stock pokecrystal checkout,
 and its family linter. The `ctx` is what makes the session lint a vanilla tree
 at all — the dialogue-overflow rules, surfacing through the same Diagnostics
 channel prism uses; `plays` carries a stock-pokecrystal build-and-boot, and
 `measures` is now answered by the tree rather than declared false: a checkout with
 its text engine on disk can say how wide a line draws, and one without it cannot.
-Nothing but the anchor is imported until vanilla claims the tree.
+Nothing but the anchor is imported until the adapter is built.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pret_toolkit.shared.mapindex import first_listed_map
-from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract import Hack, ParsedTree
 from crystal_studio_sdk.contract.mount import NearMiss
 from ..maplabels import top_level_labels
 from .eventblock import TAIL_ANCHOR
 
 
 
-def claims(root: Path) -> Hack | NearMiss:
+def claims(root: Path) -> Literal[True] | NearMiss:
     """Vanilla's tree, or a near-miss naming the tail anchor it looked for.
     A pokecrystal checkout whose first map closes with `<Label>_MapEvents:`,
     that label being the last top-level label of the file, is vanilla's; one
@@ -38,7 +39,7 @@ def claims(root: Path) -> Hack | NearMiss:
     label, text = src
     labels: list[str] = top_level_labels(text)
     if labels[-1:] == [f"{label}{TAIL_ANCHOR}"]:
-        return build(root)
+        return True
     return _near_miss(_reason_not_at_tail(label, labels))
 
 
@@ -59,7 +60,7 @@ def _reason_not_at_tail(label: str, labels: list[str]) -> str:
             f"so it does not close maps/{label}.asm")
 
 
-def build(root: Path) -> Hack:
+def build_hack(root: Path, files: ParsedTree) -> Hack:
     """The vanilla :class:`crystal_studio_sdk.contract.Hack`: a reader, a writer, a text linter,
     build-and-boot, and now the tile ruler under the reword box.
 

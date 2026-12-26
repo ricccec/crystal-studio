@@ -441,14 +441,12 @@ def _modules_loaded_by_claiming(claim: ModuleType, root: Path) -> set[str]:
     return set(ran.stdout.split())
 
 
-@expected_failure("a claimed tree is answered with a plain yes")
 def test_a_claimed_tree_is_answered_with_a_plain_yes(vanilla: Path, polished: Path) -> None:
     answers: list[object] = [_vanilla_claims(vanilla), _polished_claims(polished)]
     assert all(answer is True for answer in answers), (
         f"claims answered {[type(answer).__name__ for answer in answers]}, not True twice")
 
 
-@expected_failure("recognising a tree loads nothing the adapter is built of")
 def test_recognising_a_tree_loads_nothing_the_adapter_is_built_of(
         vanilla: Path, polished: Path) -> None:
     subjects: list[tuple[ModuleType, Path]] = [(vanilla_claim, vanilla), (polished_claim, polished)]
@@ -459,7 +457,6 @@ def test_recognising_a_tree_loads_nothing_the_adapter_is_built_of(
         assert not built, f"{claim.__name__}.claims loaded {built} of {package}"
 
 
-@expected_failure("build_hack builds the adapter from the root and a view of the files")
 def test_build_hack_builds_the_adapter_of_a_claimed_tree(vanilla: Path, polished: Path) -> None:
     subjects: list[tuple[str, ModuleType, Path]] = [
         ("vanilla", vanilla_claim, vanilla), ("polished", polished_claim, polished)]
