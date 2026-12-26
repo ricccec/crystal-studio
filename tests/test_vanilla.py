@@ -23,10 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
 from pret_toolkit.shared.coords import Tile  # noqa: E402
+from pret_toolkit.shared.edits import Edit  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio import reader  # noqa: E402
-from crystal_studio.session import Session, SessionError  # noqa: E402
+from crystal_studio.session import Applied, Preview, Session, SessionError  # noqa: E402
 
 FAILED = 0
 
@@ -697,6 +698,115 @@ def _refused(s: Session, label: str, const: str, ref, phrase: str) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+# what an apply answers, and what it refuses                                   #
+# --------------------------------------------------------------------------- #
+
+_TEN_LINES = "".join(f"line {n}\n" for n in range(1, 11))
+
+
+def _build_preview(edits: list[Edit]) -> Preview:
+    action: contract.Action = contract.Action()
+    result: contract.Result = contract.Result("write the given edits", edits)
+    return Preview(action, result)
+
+
+def _build_rewrite(root: Path, rel: str, new_text: str) -> Edit:
+    base: str = (root / rel).read_text()
+    return Edit(rel, True, f"rewrite {rel}", new_text=new_text, base=base)
+
+
+def _apply_and_list_touched(s: Session, edits: list[Edit]) -> list[tuple[str, str]]:
+    preview: Preview = _build_preview(edits)
+    applied: Applied = s.apply(preview)
+    return applied.touched()
+
+
+def test_touched_names_the_changed_lines(root: Path) -> None:
+    print("\nwhat an apply says it touched")
+    spans, shorter = "maps/Spans.asm", "maps/Shorter.asm"
+    (root / spans).write_text(_TEN_LINES)
+    (root / shorter).write_text(_TEN_LINES)
+    s: Session = Session(root)
+    # The added line moves every later one down: line 7 is rewritten as line 8.
+    changed: str = _TEN_LINES.replace("line 2\n", "two\nadded\n").replace(
+        "line 7\n", "seven\n")
+    removed: str = _TEN_LINES.replace("line 4\n", "")
+    first: Edit = _build_rewrite(root, spans, changed)
+    second: Edit = _build_rewrite(root, shorter, removed)
+    got: list[tuple[str, str]] = _apply_and_list_touched(s, [first, second])
+    check("a changed file answers its line spans, numbered as the file now stands",
+          got[0] == (spans, "2-3, 8"), str(got))
+    check("a file that only lost a line answers the line now in its place",
+          got[1] == (shorter, "4"), str(got))
+
+
+def test_touched_names_created_and_binary_files(root: Path) -> None:
+    created_text, created_blk = "maps/Created.asm", "maps/Created.blk"
+    resized = "maps/Resized.blk"
+    (root / resized).write_bytes(bytes(4))
+    s: Session = Session(root)
+    text_file: Edit = Edit(created_text, True, "new file", new_text="one\ntwo\n")
+    blocks_file: Edit = Edit(created_blk, True, "new blocks", data=bytes(3))
+    resize: Edit = Edit(resized, True, "resize", data=bytes(6))
+    got: list[tuple[str, str]] = _apply_and_list_touched(s, [text_file, blocks_file, resize])
+    check("a created file says created, text or binary",
+          got[:2] == [(created_text, "created"), (created_blk, "created")], str(got))
+    check("a binary file that was there answers its new size",
+          got[2] == (resized, "6 bytes"), str(got))
+
+
+def test_touched_says_when_no_line_differs(root: Path) -> None:
+    same = "maps/Same.asm"
+    (root / same).write_text(_TEN_LINES)
+    s: Session = Session(root)
+    edit: Edit = _build_rewrite(root, same, _TEN_LINES)
+    got: list[tuple[str, str]] = _apply_and_list_touched(s, [edit])
+    check("a file rewritten with its own text answers no change",
+          got == [(same, "no change")], str(got))
+
+
+def test_a_stale_edit_is_a_session_error_and_writes_nothing(root: Path) -> None:
+    print("\nan edit gone stale where the drift check does not look")
+    # A `.txt` is not a source file, so changing one is not drift.
+    stale, fresh = "maps/notes.txt", "maps/Fresh.asm"
+    (root / stale).write_text("as read\n")
+    (root / fresh).write_text("as read\n")
+    s: Session = Session(root)
+    first: Edit = _build_rewrite(root, stale, "ours\n")
+    second: Edit = _build_rewrite(root, fresh, "ours\n")
+    preview: Preview = _build_preview([first, second])
+    (root / stale).write_text("theirs\n")
+    check("the drift check does not see the change", s.drifted() == [], str(s.drifted()))
+    refusal: Exception | None = None
+    try:
+        s.apply(preview)
+    except Exception as exc:
+        refusal = exc
+    message: str = str(refusal)
+    check("apply refuses with a plain SessionError, not the drift refusal",
+          type(refusal) is SessionError, repr(refusal))
+    check("the message says which edit went stale",
+          message.startswith(f"{stale} has changed since this edit was computed "
+                             f"('rewrite {stale}')"), message)
+    check("no file of the edit is written",
+          (root / stale).read_text() == "theirs\n"
+          and (root / fresh).read_text() == "as read\n")
+    check("nothing is recorded in the history",
+          s.history == [] and s.mutations() == [], str(s.history))
+    check("and there is nothing to undo", not s.can_undo)
+
+
+def test_what_an_apply_answers_and_refuses() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        scratch: Path = Path(d)
+        root: Path = _fixture(scratch)
+        test_touched_names_the_changed_lines(root)
+        test_touched_names_created_and_binary_files(root)
+        test_touched_says_when_no_line_differs(root)
+        test_a_stale_edit_is_a_session_error_and_writes_nothing(root)
+
+
+# --------------------------------------------------------------------------- #
 # the real tree, when it is around                                            #
 # --------------------------------------------------------------------------- #
 
@@ -1354,6 +1464,7 @@ def main() -> int:
         test_the_resize_form(root)
         test_shared_blocks_refuse(Path(d))
         test_deletion_crosses_the_seam(root)
+    test_what_an_apply_answers_and_refuses()
     # Its own tree: this fixture gives HouseA a map file, and the catalog test
     # above rests on HouseA *not* having one.
     with tempfile.TemporaryDirectory() as d:
