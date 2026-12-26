@@ -175,13 +175,11 @@ def collect_tiles(listing: MapListing,
 
 # --------------------------------------------------------------------------- tests
 
-@expected_failure("each mounted reader of the family answers with entities")
 def test_each_mounted_reader_is_a_record_entity_reader() -> None:
     for tree in TREES:
         mount_reader(tree)
 
 
-@expected_failure("on every map, each kind's entities name the things its records name")
 def test_entity_refs_are_the_records_refs() -> None:
     for tree in TREES:
         for listing in list_tree(tree):
@@ -197,7 +195,6 @@ def test_entity_refs_are_the_records_refs() -> None:
                            f"the {kind} refs of {where}")
 
 
-@expected_failure("on every map, the entities stand on exactly the tiles the records mark")
 def test_entities_stand_on_exactly_the_marked_tiles() -> None:
     for tree in TREES:
         listings: tuple[MapListing, ...] = list_tree(tree)
@@ -210,7 +207,6 @@ def test_entities_stand_on_exactly_the_marked_tiles() -> None:
                        f"the tiles of {tree} {listing.label}")
 
 
-@expected_failure("on every map, an entity has a warning exactly when its record is undeclared")
 def test_an_entity_is_warned_exactly_when_its_record_is_undeclared() -> None:
     for tree in TREES:
         for listing in list_tree(tree):
@@ -222,7 +218,6 @@ def test_an_entity_is_warned_exactly_when_its_record_is_undeclared() -> None:
                            f"the {kind} warnings of {tree} {listing.label}")
 
 
-@expected_failure("entity lists are refused exactly on the maps whose events cannot be read")
 def test_entities_are_refused_exactly_where_the_records_are() -> None:
     for tree in TREES:
         unreadable: list[str] = []
@@ -235,7 +230,6 @@ def test_entities_are_refused_exactly_where_the_records_are() -> None:
         need_equal(unreadable, UNREADABLE[tree], f"the unreadable maps of {tree}")
 
 
-@expected_failure("a reader that overrides its event records changes its entities")
 def test_overriding_the_event_records_changes_the_entities() -> None:
     npc: contract.Npc = contract.Npc("made-up", 0, 1, 2, "MADE_UP", "STILL", "", "-1")
 

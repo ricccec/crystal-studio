@@ -12,12 +12,13 @@ from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
 from crystal_studio_sdk.contract import ActionError
+from crystal_studio_sdk.record_entities import RecordEntityReads
 from . import events, measures, metrics, swatches
 from . import catalog
 from .catalog import MAP_FOLDER, RoofColors, labels_by_const
 
 
-class Reader:
+class Reader(RecordEntityReads):
     """One pokecrystal tree, answering the studio's questions in the seam's
     words. `sketch` is present: the new-map form draws before it writes.
     `measure` is not here but in :class:`MeasuringReader`, which is what the
