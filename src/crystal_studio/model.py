@@ -7,7 +7,7 @@ marker is; it must never know where the file that says so lives.
 
 Split out of :mod:`.session` when that module grew past the size where one file
 is still one idea. The reading and writing is over there; this is only the shape
-of the answers.
+of the answers and of a session's refusals.
 """
 
 from __future__ import annotations
@@ -170,72 +170,6 @@ class Preview:
         return "\n".join(out)
 
 
-@dataclass
-class Applied:
-    """An action that landed, and everything needed to take it back."""
-    summary: str
-    paths: list[str]
-    #: path -> what was there before. None means the file did not exist, so
-    #: undoing means deleting it again. `bytes` for a file that is not text —
-    #: the whole point of adding a map is that one of its files is a `.blk`.
-    undo_to: dict[str, str | bytes | None] = field(default_factory=dict)
-    #: path -> what we wrote. Undo refuses if the file no longer matches this.
-    wrote: dict[str, str | bytes] = field(default_factory=dict)
-    notes: list[str] = field(default_factory=list)
-    #: The map to be looking at now, if this action made one.
-    select: str | None = None
-    #: Findings that were not there before this landed — i.e. **what this change
-    #: broke**. The backstop for the one thing a fresh model cannot catch: a
-    #: mutation that read the repo correctly and reasoned about it wrongly. The
-    #: linter already runs after every write, so knowing this costs a set
-    #: difference, and it turns "it applied" into "it applied, and here is what it
-    #: cost you".
-    introduced: list[Finding] = field(default_factory=list)
-
-    def touched(self) -> list[tuple[str, str]]:
-        """`(path, which lines)` for every file this wrote.
-
-        The line numbers are of the file *as it now stands*, which is the file
-        you would open to look at them. A created file says so; a binary one says
-        how big it is, because a diff of a `.blk` is one byte per block and could
-        tell you nothing the grid didn't already show you in colour.
-        """
-        out = []
-        for rel in self.paths:
-            before, after = self.undo_to.get(rel), self.wrote.get(rel)
-            if before is None:
-                out.append((rel, "created"))
-            elif isinstance(after, bytes) or isinstance(before, bytes):
-                out.append((rel, f"{len(after or b'')} bytes"))
-            else:
-                out.append((rel, _ranges(before, after or "")))
-        return out
-
-
-def _ranges(before: str, after: str) -> str:
-    """Which lines of `after` differ from `before`, as "12-18, 40"."""
-    lines = [
-        (i + 1)
-        for group in difflib.SequenceMatcher(
-            None, before.split("\n"), after.split("\n"), autojunk=False
-        ).get_opcodes()
-        if group[0] != "equal"
-        for i in range(group[3], max(group[4], group[3] + 1))
-    ]
-    if not lines:
-        return "no change"
-
-    spans, start, last = [], lines[0], lines[0]
-    for n in lines[1:]:
-        if n == last + 1:
-            last = n
-            continue
-        spans.append((start, last))
-        start = last = n
-    spans.append((start, last))
-    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in spans)
-
-
 @dataclass(frozen=True)
 class Finding:
     """One diagnostic, flattened for the view.
@@ -278,3 +212,25 @@ class Mutation:
     @property
     def undoable(self) -> bool:
         return not self.blocked
+
+
+class SessionError(RuntimeError):
+    pass
+
+
+class StaleWorld(SessionError):
+    """The repo changed under us, so everything we believe about it is suspect.
+
+    Not an error in the sense of a bug — it is the studio noticing that you (or
+    git, or another tool) moved the ground it was standing on. It carries the
+    files, because "something changed" is not actionable and
+    `constants/trainer_constants.asm changed` is.
+    """
+
+    def __init__(self, paths: list[str]) -> None:
+        self.paths = paths
+        rest = f" and {len(paths) - 3} more" if len(paths) > 3 else ""
+        super().__init__(
+            f"{len(paths)} file(s) changed on disk since the studio last read the "
+            f"repo ({', '.join(paths[:3])}{rest}). Everything it would check this "
+            f"against is out of date, so it will not write. Press r to re-read.")

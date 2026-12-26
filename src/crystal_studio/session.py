@@ -40,43 +40,22 @@ from pathlib import Path
 from crystal_studio_sdk.contract import Diagnostic, Severity
 from crystal_studio_sdk.contract import PlayError, Refused
 from pret_toolkit.shared import caches, world
-from pret_toolkit.shared.edits import StaleEdit, apply_edits
+from pret_toolkit.shared.edits import StaleEdit
 import crystal_studio_sdk.contract as contract
 from . import prefs, reader, undo
 from .adapterchoice import mount_chosen
 from crystal_studio_sdk.contract import Action
-# The shapes of the answers — see `model.py`. Re-exported, because whatever wants
-# a `MapData` wants it *from the session*: the session is the only thing that can
-# hand it one, and the split between the two files is a size, not a boundary.
-from .model import (Applied, Draft, Finding, MapData, MapGeometry, MapRef,
-                    Mutation, Preview)
+# The answers' shapes and the refusals, re-exported: whatever wants a `MapData`
+# wants it *from the session*, the only thing that can hand it one, and the files
+# these are split over are a matter of size, not a boundary.
+from .model import (Draft, Finding, MapData, MapGeometry, MapRef, Mutation,
+                    Preview, SessionError, StaleWorld)
+from .undo import Applied
 from crystal_studio_sdk.contract import Measured, TextPreview, TextRef
 
 __all__ = ["Applied", "Draft", "Finding", "MapData", "MapGeometry", "MapRef",
            "Measured", "Mutation", "Preview", "Session", "SessionError",
            "StaleWorld", "TextPreview", "TextRef"]
-
-
-class SessionError(RuntimeError):
-    pass
-
-
-class StaleWorld(SessionError):
-    """The repo changed under us, so everything we believe about it is suspect.
-
-    Not an error in the sense of a bug — it is the studio noticing that you (or
-    git, or another tool) moved the ground it was standing on. It carries the
-    files, because "something changed" is not actionable and
-    `constants/trainer_constants.asm changed` is.
-    """
-
-    def __init__(self, paths: list[str]) -> None:
-        self.paths = paths
-        rest = f" and {len(paths) - 3} more" if len(paths) > 3 else ""
-        super().__init__(
-            f"{len(paths)} file(s) changed on disk since the studio last read the "
-            f"repo ({', '.join(paths[:3])}{rest}). Everything it would check this "
-            f"against is out of date, so it will not write. Press r to re-read.")
 
 
 class Session:
@@ -91,8 +70,8 @@ class Session:
         # branches only on the capabilities the mount declared.
         self._adapter = adapter  # the chosen adapter, re-used on re-read
         self._hack_path = hack_path  # a `--hack-path` adapter, re-used on re-read
-        self.hack = mount_chosen(root, hack_path, adapter)
         self.root = root
+        self.hack = self._mount_adapter()
         # A toolchain override for `build`, or None to take the play adapter's own
         # default. The session never learns what a toolchain is — it only carries
         # the user's word from above the seam to the adapter that resolves it. Set
@@ -106,6 +85,9 @@ class Session:
         # The repo as it was when we read it. Everything this object believes was
         # derived from exactly these bytes — see :mod:`..shared.world`.
         self.world = world.World.stamp(root)
+
+    def _mount_adapter(self) -> contract.Hack:
+        return mount_chosen(self.root, self._hack_path, self._adapter)
 
     # -- has the ground moved? ------------------------------------------------ #
     def drifted(self) -> list[str]:
@@ -455,17 +437,12 @@ class Session:
         applied = Applied(preview.summary, [e.path for e in changed],
                           notes=list(preview.notes),
                           select=preview.action.selects())
-        for e in changed:
-            path = self.root / e.path
-            applied.undo_to[e.path] = undo.read(path, e.binary)
-            applied.wrote[e.path] = e.data if e.binary else e.new_text  # type: ignore[assignment]
-
         # The findings as they stood *before* — already computed and cached, so
         # this costs nothing, and it has to be taken before the write.
         before = {d.key() for d in self.lint()}
 
         try:
-            apply_edits(self.root, changed, dry_run=False)
+            applied.write_edits(self.root, changed)
         except StaleEdit as exc:
             raise SessionError(str(exc)) from exc
 
@@ -587,7 +564,7 @@ class Session:
         # Mounted afresh: the adapter's own state (the linter's context among
         # it) was derived from the old tree, and a re-read is a re-mount —
         # through the same `--hack-path` override the session opened with.
-        self.hack = mount_chosen(self.root, self._hack_path, self._adapter)
+        self.hack = self._mount_adapter()
         self.ctx = self.hack.ctx
         self._found = None
         # The stamp is taken now and the repo is re-read lazily, on the next
