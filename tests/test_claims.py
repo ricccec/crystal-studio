@@ -7,11 +7,7 @@ top-level label of that file is `<Label>_MapScriptHeader`. The scratch trees
 here hold the two files `claims()` reads, copied from the pinned pokecrystal or
 polishedcrystal checkout; the checkouts themselves are never written.
 
-A test marked `expected_failure` must fail on its own assertion, and fails the
-file if it passes while still marked.
-
     python tests/test_claims.py
-    python tests/test_claims.py --runxfail   # markers ignored
 """
 
 from __future__ import annotations
@@ -21,16 +17,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 from pret_toolkit.shared.mapindex import first_listed_map  # noqa: E402
 from crystal_studio_sdk.contract.mount import Claims, NearMiss, find_claims  # noqa: E402
-from crystal_studio_sdk.contract import Hack, LoadedTree, ParsedTree, ReadOnlyTree  # noqa: E402
+from crystal_studio_sdk.contract import Hack, LoadedTree, ReadOnlyTree  # noqa: E402
 from crystal_studio_hacks.maplabels import top_level_labels  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
 from crystal_studio_hacks.vanilla import claim as vanilla_claim  # noqa: E402
@@ -41,16 +37,6 @@ class _Tally:
 
 
 TALLY = _Tally()
-
-_EXPECTED_FAILURES: dict[str, str] = {}
-ClaimTest = Callable[[Path, Path], None]
-
-
-def expected_failure(reason: str) -> Callable[[ClaimTest], ClaimTest]:
-    def register(test: ClaimTest) -> ClaimTest:
-        _EXPECTED_FAILURES[test.__name__] = reason
-        return test
-    return register
 
 PINNED_VANILLA_MAP_COUNT = 388
 PINNED_POLISHED_MAP_COUNT = 607
@@ -81,22 +67,17 @@ def _pinned_polishedcrystal() -> Path:
     return root
 
 
-def _vanilla_claims(root: Path) -> object:
-    answer: object = vanilla_claim.claims(root)
+def _vanilla_claims(root: Path) -> Literal[True] | NearMiss:
+    answer: Literal[True] | NearMiss = vanilla_claim.claims(root)
     return answer
 
 
-def _polished_claims(root: Path) -> object:
-    answer: object = polished_claim.claims(root)
+def _polished_claims(root: Path) -> Literal[True] | NearMiss:
+    answer: Literal[True] | NearMiss = polished_claim.claims(root)
     return answer
 
 
-def _is_claim(answer: object, name: str) -> bool:
-    """A yes: the plain `True`, or the built hack of that name."""
-    return answer is True or (isinstance(answer, Hack) and answer.name == name)
-
-
-def _reason_of(answer: object) -> str:
+def _reason_of(answer: Literal[True] | NearMiss) -> str:
     return answer.reason if isinstance(answer, NearMiss) else ""
 
 
@@ -206,7 +187,7 @@ def test_near_miss_names_the_case(pinned: Path) -> None:
 def test_pinned_pokecrystal_is_claimed(pinned: Path) -> None:
     answer = _vanilla_claims(pinned)
     check("3. the pinned pokecrystal tree is claimed by vanilla",
-          _is_claim(answer, "vanilla"),
+          answer is True,
           f"answered {answer!r}"[:200])
 
 
@@ -237,7 +218,7 @@ def test_trailing_material_after_the_anchor_body_is_fine(pinned: Path) -> None:
         _write_map(root, label, text + "\n.Local:\n\tdb 0\n; trailing comment\n\n")
         answer = _vanilla_claims(root)
         check("6. a .local label and comments after the anchor's body still claim",
-              _is_claim(answer, "vanilla"), f"answered {_reason_of(answer)!r}")
+              answer is True, f"answered {_reason_of(answer)!r}")
 
 
 def test_every_pokecrystal_map_ends_with_its_anchor(pinned: Path) -> None:
@@ -281,7 +262,7 @@ def test_top_level_labels_reads_column_zero_labels_only() -> None:
 
 
 def _polished_reason(root: Path) -> str:
-    answer: object = _polished_claims(root)
+    answer: Literal[True] | NearMiss = _polished_claims(root)
     reason: str = _reason_of(answer)
     return reason
 
@@ -307,7 +288,7 @@ def test_polished_header_moved_into_the_middle_is_refused(pinned: Path) -> None:
         moved: tuple[str, str] = _header_moved_to_middle(original, label)
         moved_text, preceding = moved
         _write_map(root, label, moved_text)
-        answer: object = _polished_claims(root)
+        answer: Literal[True] | NearMiss = _polished_claims(root)
         check("P1. a header with labels before it is a near-miss",
               isinstance(answer, NearMiss),
               f"answered {type(answer).__name__}, label before the header: {preceding}")
@@ -344,14 +325,14 @@ def test_polished_near_miss_names_the_case(pinned: Path) -> None:
 
 
 def test_pinned_polishedcrystal_is_claimed(pinned: Path) -> None:
-    answer: object = _polished_claims(pinned)
+    answer: Literal[True] | NearMiss = _polished_claims(pinned)
     check("P3. the pinned polishedcrystal tree is claimed by polished",
-          _is_claim(answer, "polished"),
+          answer is True,
           f"answered {answer!r}"[:200])
 
 
 def test_vanilla_does_not_claim_polishedcrystal(pinned: Path) -> None:
-    answer: object = _vanilla_claims(pinned)
+    answer: Literal[True] | NearMiss = _vanilla_claims(pinned)
     check("P4. vanilla's claim on the pinned polishedcrystal tree is a near-miss",
           isinstance(answer, NearMiss), f"answered {type(answer).__name__}")
 
@@ -386,9 +367,9 @@ def test_defs_before_the_header_are_fine(pinned: Path) -> None:
         root, label = copied
         text: str = _map_text(root, label)
         _write_map(root, label, "DEF TOWNA_PRICE EQU 100\n\n" + text)
-        answer: object = _polished_claims(root)
+        answer: Literal[True] | NearMiss = _polished_claims(root)
         check("P6. DEF lines before the header still claim",
-              _is_claim(answer, "polished"), f"answered {_reason_of(answer)!r}")
+              answer is True, f"answered {_reason_of(answer)!r}")
 
 
 def _first_label_differs(file: Path) -> bool:
@@ -414,7 +395,7 @@ def test_another_maps_header_at_the_head_is_refused(pinned: Path) -> None:
         text: str = _map_text(root, label)
         renamed: str = _header_line_renamed(text, label, f"Other{HEADER_ANCHOR}")
         _write_map(root, label, renamed)
-        answer: object = _polished_claims(root)
+        answer: Literal[True] | NearMiss = _polished_claims(root)
         check("P8. another map's header at the head is a near-miss",
               isinstance(answer, NearMiss), f"answered {type(answer).__name__}")
 
@@ -441,12 +422,6 @@ def _modules_loaded_by_claiming(claim: ModuleType, root: Path) -> set[str]:
     return set(ran.stdout.split())
 
 
-def test_a_claimed_tree_is_answered_with_a_plain_yes(vanilla: Path, polished: Path) -> None:
-    answers: list[object] = [_vanilla_claims(vanilla), _polished_claims(polished)]
-    assert all(answer is True for answer in answers), (
-        f"claims answered {[type(answer).__name__ for answer in answers]}, not True twice")
-
-
 def test_recognising_a_tree_loads_nothing_the_adapter_is_built_of(
         vanilla: Path, polished: Path) -> None:
     subjects: list[tuple[ModuleType, Path]] = [(vanilla_claim, vanilla), (polished_claim, polished)]
@@ -454,41 +429,22 @@ def test_recognising_a_tree_loads_nothing_the_adapter_is_built_of(
         package: str = claim.__name__.rsplit(".", 1)[0]
         loaded: set[str] = _modules_loaded_by_claiming(claim, root)
         built: list[str] = [part for part in BUILT_PARTS if f"{package}.{part}" in loaded]
-        assert not built, f"{claim.__name__}.claims loaded {built} of {package}"
+        check(f"R1. {claim.__name__}.claims loads nothing the adapter is built of",
+              not built, f"loaded {built} of {package}")
 
 
 def test_build_hack_builds_the_adapter_of_a_claimed_tree(vanilla: Path, polished: Path) -> None:
     subjects: list[tuple[str, ModuleType, Path]] = [
         ("vanilla", vanilla_claim, vanilla), ("polished", polished_claim, polished)]
     for name, claim, root in subjects:
-        assert hasattr(claim, "build_hack"), f"{claim.__name__}.build_hack is not built yet"
-        build_hack: Callable[[Path, ParsedTree], Hack] = getattr(claim, "build_hack")
         copy: LoadedTree = LoadedTree(root)
         files: ReadOnlyTree = ReadOnlyTree(copy)
-        hack: Hack = build_hack(root, files)
-        assert hack.name == name and hack.writes is not None, f"{name} built {hack!r}"
+        hack: Hack = claim.build_hack(root, files)
+        check(f"R2. {name}'s build_hack builds its adapter, writer included",
+              hack.name == name and hack.writes is not None, f"built {hack!r}"[:200])
 
 
-def _run_split_tests(vanilla: Path, polished: Path, markers_ignored: bool) -> None:
-    tests: list[ClaimTest] = [test_a_claimed_tree_is_answered_with_a_plain_yes,
-                              test_recognising_a_tree_loads_nothing_the_adapter_is_built_of,
-                              test_build_hack_builds_the_adapter_of_a_claimed_tree]
-    for test in tests:
-        reason: str | None = None if markers_ignored else _EXPECTED_FAILURES.get(test.__name__)
-        try:
-            test(vanilla, polished)
-        except AssertionError as failure:
-            detail: str = str(failure) if reason is None else f"expected failure: {reason}"
-            check(test.__name__, reason is not None, detail)
-            continue
-        except Exception as broken:
-            check(test.__name__, False, f"{type(broken).__name__}: {broken}")
-            continue
-        check(test.__name__, reason is None,
-              "" if reason is None else "passes while marked as an expected failure")
-
-
-def main(argv: list[str]) -> int:
+def main() -> int:
     pinned = _pinned_pokecrystal()
     test_anchor_moved_into_the_middle_is_refused(pinned)
     test_near_miss_names_the_case(pinned)
@@ -508,11 +464,12 @@ def main(argv: list[str]) -> int:
     test_defs_before_the_header_are_fine(polished)
     test_every_polishedcrystal_map_opens_with_its_header(polished)
     test_another_maps_header_at_the_head_is_refused(polished)
-    _run_split_tests(pinned, polished, "--runxfail" in argv)
+    test_recognising_a_tree_loads_nothing_the_adapter_is_built_of(pinned, polished)
+    test_build_hack_builds_the_adapter_of_a_claimed_tree(pinned, polished)
     print(f"\n{TALLY.failed} failed")
     return 1 if TALLY.failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

@@ -6,8 +6,8 @@ is asked for every kind's entities on every map. They must name the same things 
 records the same reader gives: the same refs, the same tiles, the same warnings, and the same
 refusals. A tree that is absent is skipped by name.
 
-Each test marked `expected_failure` must fail on its own assertion (a name that is not built
-yet is asserted, not imported), and a test that passes while still marked fails the file.
+A test marked `expected_failure` must fail on its own assertion, and one that passes while
+still marked fails the file.
 
     PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py
     PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py --runxfail
@@ -91,15 +91,13 @@ class MapListing:
 
 
 def build_asked_adapter(root: Path, tree: str) -> contract.Hack | hackmount.NearMiss:
-    """The hack of the adapter named `tree`: what the mount answers, or what that
-    answer builds where it can be asked to."""
-    answer: Any = hackmount.ask_adapter(root, tree)
-    build: Any = getattr(answer, "build_hack", None)
-    if build is None:
+    """The hack of the adapter named `tree`, or why it was not claimed or built."""
+    answer: hackmount.Claimant | hackmount.NearMiss = hackmount.ask_adapter(root, tree)
+    if isinstance(answer, hackmount.NearMiss):
         return answer
     copy: contract.LoadedTree = contract.LoadedTree(root)
     files: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
-    return build(files)
+    return answer.build_hack(files)
 
 
 def mount_reader(tree: str) -> Any:

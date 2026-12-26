@@ -8,12 +8,9 @@ near-miss. The tree is the two files vanilla's claim reads, copied from the
 pinned pokecrystal checkout into a scratch directory, and every preference is
 written there: the checkout itself is only read.
 
-Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL. A check
-marked `expected_failure` must fail on its own assertion, and fails the file if
-it passes while still marked.
+Every check prints `ok`/`FAIL`; the file exits non-zero on any FAIL.
 
     python tests/test_adapterchoice.py
-    python tests/test_adapterchoice.py --runxfail   # markers ignored
 """
 
 from __future__ import annotations
@@ -45,6 +42,8 @@ from crystal_studio_sdk.contract import (DataPath, Hack, LoadedTree, ParsedTree,
 from crystal_studio_sdk.contract.mount import (AmbiguousTree, NearMiss, UnknownTree,  # noqa: E402
                                       ask_adapter)
 from crystal_studio import Session  # noqa: E402
+from crystal_studio.adapterchoice import (Claimants, Opened, SavedAdapterFailed,  # noqa: E402
+                                          StudioResult, mount_chosen)
 from crystal_studio.app import Studio  # noqa: E402
 from crystal_studio.opening import OpeningApp  # noqa: E402
 
@@ -62,14 +61,12 @@ from dataclasses import replace
 from pathlib import Path
 
 from crystal_studio_hacks.vanilla import claim as _vanilla
-from crystal_studio_sdk.contract import Hack
 
 
 def claims(root):
     with Path(__file__).with_name("asked.log").open("a") as log:
         log.write("asked\\n")
-    answer = _vanilla.claims(root)
-    return replace(answer, name="fork") if isinstance(answer, Hack) else answer
+    return _vanilla.claims(root)
 
 
 def build_hack(root, files):
@@ -140,36 +137,18 @@ def need(cond: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-ScratchCheck = Callable[[Path], None]
-
-
-def expected_failure(reason: str) -> Callable[[ScratchCheck], ScratchCheck]:
-    def register(body: ScratchCheck) -> ScratchCheck:
-        _EXPECTED_FAILURES[body.__name__] = reason
-        return body
-    return register
-
-
-def run_check(label: str, body: Callable[[], None], reason: str | None = None) -> None:
+def run_check(label: str, body: Callable[[], None]) -> None:
     """Run `body`, which asserts with `need`; an assertion or any other
-    exception is a FAIL naming it. With `reason`, the check is expected to fail
-    on an assertion, and passing or raising anything else is the FAIL."""
+    exception is a FAIL naming it."""
     try:
         body()
     except AssertionError as failure:
-        if reason is None:
-            check(label, False, str(failure))
-        else:
-            check(label, True, f"expected failure: {reason}")
+        check(label, False, str(failure))
         return
     except Exception as broken:
         check(label, False, f"{type(broken).__name__}: {broken}")
         return
-    if reason is None:
-        check(label, True)
-    else:
-        check(label, False, "passes while marked as an expected failure")
+    check(label, True)
 
 
 @dataclass(frozen=True)
@@ -268,16 +247,6 @@ def _call_saved_adapter(root: Path) -> str | None:
     return answer
 
 
-def _names_held_by(answer: object) -> list[str]:
-    """The names of whatever adapters `answer` holds."""
-    held: list[str] = []
-    for f in dataclasses.fields(answer):  # type: ignore[arg-type]
-        value: object = getattr(answer, f.name)
-        if hasattr(value, "name"):
-            held.append(getattr(value, "name"))
-    return held
-
-
 def _near_misses_of(answer: object) -> list[NearMiss]:
     found: list[NearMiss] = []
     for f in dataclasses.fields(answer):  # type: ignore[arg-type]
@@ -301,17 +270,16 @@ def _look_around(root: Path, hack_path: Path | None) -> object:
 
 
 def _mount_chosen(root: Path, hack_path: Path | None, adapter: str | None) -> Hack:
-    mount: Callable[..., Hack] = _from_choice("mount_chosen")  # type: ignore[assignment]
-    takes_files: bool = "files" in inspect.signature(mount).parameters
     copy: LoadedTree = LoadedTree(root)
-    files: list[ParsedTree] = [ReadOnlyTree(copy)] if takes_files else []
-    hack: Hack = mount(root, hack_path, adapter, *files)
+    files: ReadOnlyTree = ReadOnlyTree(copy)
+    hack: Hack = mount_chosen(root, hack_path, adapter, files)
     return hack
 
 
-def _opened_class() -> type:
-    opened: type = _from_choice("Opened")  # type: ignore[assignment]
-    return opened
+def _need_opened(answer: object) -> Opened:
+    if not isinstance(answer, Opened):
+        raise AssertionError(f"answered {answer!r}, not Opened")
+    return answer
 
 
 def _failed_class() -> type:
@@ -400,18 +368,16 @@ def _remembering_in_a_read_only_directory_raises(scratch: Path) -> None:
 def _saved_adapter_opens_its_own_hack(scratch: Path) -> None:
     world: _World = _scratch_world(scratch)
     opened: object = _look_at_saved(world.tree, "vanilla", world.claiming)
-    need(isinstance(opened, _opened_class()), f"asking vanilla answered {opened!r}")
-    names: list[str] = _names_held_by(opened)
-    need(all(name == "vanilla" for name in names), f"the opened adapter is {names!r}, not vanilla")
+    name: str = _need_opened(opened).claimant.name
+    need(name == "vanilla", f"the opened adapter is {name!r}, not vanilla")
     need(world.asked_count(world.claiming) == 0, "fork was asked although vanilla was the name given")
 
 
 def _saved_adapter_from_the_hack_path_opens_its_own_hack(scratch: Path) -> None:
     world: _World = _scratch_world(scratch)
     opened: object = _look_at_saved(world.tree, "fork", world.claiming)
-    need(isinstance(opened, _opened_class()), f"asking fork answered {opened!r}")
-    names: list[str] = _names_held_by(opened)
-    need(all(name == "fork" for name in names), f"the opened adapter is {names!r}, not fork")
+    name: str = _need_opened(opened).claimant.name
+    need(name == "fork", f"the opened adapter is {name!r}, not fork")
     need(world.asked_count(world.claiming) == 1, "fork was not the adapter asked")
 
 
@@ -438,7 +404,7 @@ def _saved_adapter_not_installed_reports_the_mounts_reason(scratch: Path) -> Non
 def _saved_adapter_is_the_only_one_asked(scratch: Path) -> None:
     world: _World = _scratch_world(scratch)
     opened: object = _look_at_saved(world.tree, "vanilla", world.claiming)
-    need(isinstance(opened, _opened_class()), f"asking vanilla answered {opened!r}")
+    _need_opened(opened)
     asked_after_vanilla: int = world.asked_count(world.claiming)
     need(asked_after_vanilla == 0,
          f"fork was asked {asked_after_vanilla} time(s) while the saved choice was vanilla")
@@ -661,9 +627,9 @@ def _decide_does_not_ask_again_after_an_answer_is_saved(scratch: Path) -> None:
 class _Script:
     """What the two injected steps were asked, and what they answer."""
 
-    def __init__(self, names: list[str | None], results: list[str | None]) -> None:
+    def __init__(self, names: list[str | None], results: list[StudioResult]) -> None:
         self.names: list[str | None] = names
-        self.results: list[str | None] = results
+        self.results: list[StudioResult] = results
         self.asked_with: list[object] = []
         self.modes: list[str] = []
         self.studios: list[str] = []
@@ -674,7 +640,7 @@ class _Script:
         self.modes.append(mode)
         return self.names.pop(0)
 
-    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> str | None:
+    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> StudioResult:
         self.studios.append(name)
         return self.results.pop(0)
 
@@ -857,10 +823,9 @@ def _looking_builds_no_adapter(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
     fork: Path = _split_fork(scratch)
     opened: object = _look_at_saved(tree, "fork", fork)
-    need(isinstance(opened, _opened_class()), f"asking fork answered {opened!r}")
+    _need_opened(opened)
     answer: object = _look_around(tree, fork)
-    claimants: type = _from_choice("Claimants")  # type: ignore[assignment]
-    need(answer == claimants(("fork", "vanilla")), f"looking around answered {answer!r}")
+    need(answer == Claimants(("fork", "vanilla")), f"looking around answered {answer!r}")
     need(_built_count(fork) == 0, f"fork was built {_built_count(fork)} time(s) by asking")
 
 
@@ -876,6 +841,18 @@ def _mounting_builds_the_chosen_adapter_alone(scratch: Path) -> None:
         raise AssertionError(f"the chosen fork was not mounted: {refused}") from refused
     need(forked.name == "fork", f"chose fork and mounted {forked.name!r}")
     need(_built_count(fork) == 1, f"fork was built {_built_count(fork)} time(s), not once")
+
+
+def _mounting_with_no_name_hands_the_sole_claimant_the_files_given(scratch: Path) -> None:
+    tree: Path = scratch / "only_fork"
+    tree.mkdir()
+    fork: Path = _split_fork(scratch)
+    copy: LoadedTree = LoadedTree(tree)
+    files: ReadOnlyTree = ReadOnlyTree(copy)
+    hack: Hack = mount_chosen(tree, fork, None, files)
+    need(hack.name == "fork", f"the sole claimant is fork, and {hack.name!r} was mounted")
+    handed: ParsedTree | None = getattr(hack.reads, "handed_files", None)
+    need(handed is files, f"fork was handed {handed!r}, not the files given")
 
 
 def _open_split_session(tree: Path, fork: Path) -> Session:
@@ -924,7 +901,7 @@ class _SessionScript(_Script):
     """A script whose studio opens a real session for the fork, as the studio
     does on construction, and only records the other names."""
 
-    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> str | None:
+    def run_studio(self, root: Path, hack_path: Path | None, name: str) -> StudioResult:
         self.studios.append(name)
         if name == "fork":
             Session(root, hack_path, adapter=name)
@@ -943,8 +920,9 @@ def _need_failure_shown(script: _Script, question: int) -> None:
     need(len(script.asked_with) > question,
          f"the user was asked {len(script.asked_with)} time(s): {script.asked_with!r}")
     answer: object = script.asked_with[question]
-    need(isinstance(answer, _failed_class()), f"question {question} was asked with {answer!r}")
-    reason: str = getattr(answer, "reason")
+    if not isinstance(answer, SavedAdapterFailed):
+        raise AssertionError(f"question {question} was asked with {answer!r}")
+    reason: str = answer.reason
     need(BUILD_FAILURE in reason, f"the reason {reason!r} is not the adapter's")
     need(script.modes[question] == OPENING_MODE,
          f"question {question} was asked in {script.modes[question]!r} mode")
@@ -1011,8 +989,7 @@ def _an_adapter_picked_in_the_settings_menu_that_fails_reaches_the_dialogs(scrat
 
 def _a_studio_that_ends_on_a_failed_adapter_shows_the_dialogs(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
-    failed: type = _failed_class()
-    result: Any = failed(BUILD_FAILURE)
+    result: SavedAdapterFailed = SavedAdapterFailed(BUILD_FAILURE)
     script: _Script = _Script([None], [result])
     code: int = _open_until_done(tree, None, script)
     need(code == BACKED_OUT_CODE, f"exit code {code}, not {BACKED_OUT_CODE}")
@@ -1032,8 +1009,7 @@ async def _shown_words(app: OpeningApp) -> str:
 
 def _the_failure_dialog_is_titled_for_this_adapter(scratch: Path) -> None:
     tree: Path = _scratch_tree(scratch)
-    failed: type = _failed_class()
-    first: Any = failed(BUILD_FAILURE)
+    first: SavedAdapterFailed = SavedAdapterFailed(BUILD_FAILURE)
     app: OpeningApp = OpeningApp(tree, None, first)
     reading: Coroutine[Any, Any, str] = _shown_words(app)
     words: str = asyncio.run(reading)
@@ -1041,7 +1017,7 @@ def _the_failure_dialog_is_titled_for_this_adapter(scratch: Path) -> None:
     need(FAILED_TITLE in words, f"the dialog is not titled {FAILED_TITLE!r}: {words!r}")
 
 
-async def _press_reread(app: Studio, marker: Path) -> object:
+async def _press_reread(app: Studio, marker: Path) -> StudioResult:
     async with app.run_test() as pilot:
         await pilot.pause()
         marker.write_text("", encoding="utf-8")
@@ -1053,34 +1029,34 @@ async def _press_reread(app: Studio, marker: Path) -> object:
     return app.return_value
 
 
-def _result_of_a_reread(scratch: Path, marker_name: str) -> object:
+def _result_of_a_reread(scratch: Path, marker_name: str) -> StudioResult:
     tree: Path = _scratch_tree(scratch)
     fork: Path = _split_fork(scratch)
     try:
         app: Studio = Studio(tree, fork, adapter="fork")
     except UnknownTree as refused:
         raise AssertionError(f"the studio did not open the fork adapter: {refused}") from refused
-    pressing: Coroutine[Any, Any, object] = _press_reread(app, tree / marker_name)
+    pressing: Coroutine[Any, Any, StudioResult] = _press_reread(app, tree / marker_name)
     try:
         return asyncio.run(pressing)
     except UnknownTree as escaped:
         raise AssertionError(f"the re-read did not catch the failure: {escaped}") from escaped
 
 
-def _need_ended_on_failure(result: object, reason_part: str) -> None:
-    need(isinstance(result, _failed_class()),
-         f"the studio ended with {result!r}, not SavedAdapterFailed")
-    reason: str = getattr(result, "reason")
+def _need_ended_on_failure(result: StudioResult, reason_part: str) -> None:
+    if not isinstance(result, SavedAdapterFailed):
+        raise AssertionError(f"the studio ended with {result!r}, not SavedAdapterFailed")
+    reason: str = result.reason
     need(reason_part in reason, f"the reason {reason!r} is not the adapter's")
 
 
 def _a_reread_that_fails_to_build_ends_the_studio_with_the_reason(scratch: Path) -> None:
-    result: object = _result_of_a_reread(scratch, BROKEN_MARKER)
+    result: StudioResult = _result_of_a_reread(scratch, BROKEN_MARKER)
     _need_ended_on_failure(result, BUILD_FAILURE)
 
 
 def _a_reread_of_a_tree_no_longer_claimed_ends_the_studio_with_the_reason(scratch: Path) -> None:
-    result: object = _result_of_a_reread(scratch, GONE_MARKER)
+    result: StudioResult = _result_of_a_reread(scratch, GONE_MARKER)
     _need_ended_on_failure(result, FORK_NEAR_MISS_REASON)
 
 
@@ -1150,6 +1126,8 @@ CHECKS: list[tuple[str, Callable[[Path], None]]] = [
      _cancelling_the_change_reopens_the_studio_with_the_previous_name),
     ("26a. looking builds no adapter", _looking_builds_no_adapter),
     ("26b. mounting builds the chosen adapter alone", _mounting_builds_the_chosen_adapter_alone),
+    ("26c. mounting with no name hands the sole claimant the files given",
+     _mounting_with_no_name_hands_the_sole_claimant_the_files_given),
     ("27a. a session hands the adapter a view, not the copy",
      _a_session_hands_the_adapter_a_view_not_the_copy),
     ("27b. a re-read hands the adapter a new, empty copy",
@@ -1174,13 +1152,11 @@ CHECKS: list[tuple[str, Callable[[Path], None]]] = [
 ]
 
 
-def main(argv: list[str]) -> int:
-    markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     for label, body in CHECKS:
-        reason: str | None = None if markers_ignored else _EXPECTED_FAILURES.get(body.__name__)
         with tempfile.TemporaryDirectory() as scratch:
             scratch_dir: Path = Path(scratch)
-            run_check(label, lambda body=body, d=scratch_dir: body(d), reason)  # type: ignore[misc]
+            run_check(label, lambda body=body, d=scratch_dir: body(d))  # type: ignore[misc]
     with tempfile.TemporaryDirectory() as scratch:
         scratch_dir = Path(scratch)
         _session_without_an_adapter_still_refuses_two_claimants(scratch_dir)
@@ -1189,5 +1165,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

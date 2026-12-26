@@ -751,18 +751,10 @@ def test_writer_follows_overridden_choice_sets() -> None:
 
 # -- polished's writer ------------------------------------------------------ #
 
-def find_polished_build() -> Callable[..., contract.Hack]:
-    """What builds polished's adapter: `build_hack`, or `build` where the claim
-    module has no such name."""
-    return getattr(polished_claim, "build_hack", None) or getattr(polished_claim, "build")
-
-
 def build_polished(root: Path) -> contract.Hack:
-    build: Callable[..., contract.Hack] = find_polished_build()
-    takes_files: bool = "files" in inspect.signature(build).parameters
     copy: LoadedTree = LoadedTree(root)
-    files: list[ReadOnlyTree] = [ReadOnlyTree(copy)] if takes_files else []
-    return build(root, *files)
+    files: ReadOnlyTree = ReadOnlyTree(copy)
+    return polished_claim.build_hack(root, files)
 
 
 def writer_class_of_polished() -> type | None:
@@ -790,16 +782,14 @@ def test_polished_writer_derives_from_vanilla_writer() -> None:
 
 def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
     pinned: Path = find_pinned_polishedcrystal()
-    build: Callable[..., contract.Hack] = find_polished_build()
-    named: str = f"claim.{build.__name__}"
-    source: str = inspect.getsource(build)
+    source: str = inspect.getsource(polished_claim.build_hack)
     constructions: list[ast.Call] = find_writer_constructions(source)
     offences: list[str] = []
     if not constructions:
-        offences.append(f"{named} constructs no Writer")
+        offences.append("claim.build_hack constructs no Writer")
     for call in constructions:
         if len(call.args) != 1 or call.keywords:
-            offences.append(f"{named}:{call.lineno}: Writer(...) takes "
+            offences.append(f"claim.build_hack:{call.lineno}: Writer(...) takes "
                             f"{len(call.args)} positional and {len(call.keywords)} "
                             f"keyword argument(s), not the root alone")
     derived: type | None = writer_class_of_polished()
@@ -807,7 +797,7 @@ def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
     if derived is None or type(mounted) is not derived:
         offences.append(f"the mounted writer is a {type(mounted).__name__}, "
                         f"not polished.write.Writer")
-    check(f"{named} mounts polished.write.Writer, built from the root "
+    check("claim.build_hack mounts polished.write.Writer, built from the root "
           "alone", not offences,
           ", ".join(offences))
 

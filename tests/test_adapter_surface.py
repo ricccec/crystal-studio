@@ -449,15 +449,13 @@ def _skip_reason(root: Path, folder: str, pinned: str) -> str:
 
 
 def _build_asked_adapter(root: Path, tree: str) -> contract.Hack | hackmount.NearMiss:
-    """The hack of the adapter named `tree`: what the mount answers, or what that
-    answer builds where it can be asked to."""
-    answer: Any = hackmount.ask_adapter(root, tree)
-    build: Any = getattr(answer, "build_hack", None)
-    if build is None:
+    """The hack of the adapter named `tree`, or why it was not claimed or built."""
+    answer: hackmount.Claimant | hackmount.NearMiss = hackmount.ask_adapter(root, tree)
+    if isinstance(answer, hackmount.NearMiss):
         return answer
     copy: contract.LoadedTree = contract.LoadedTree(root)
     files: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
-    return build(files)
+    return answer.build_hack(files)
 
 
 def _mount_tree(tree: str, root: Path) -> Subject | str:
