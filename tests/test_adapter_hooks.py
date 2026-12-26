@@ -57,6 +57,7 @@ from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 from pret_toolkit.shared import caches, make, paths  # noqa: E402
 from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
+from crystal_studio_sdk.contract import LoadedTree, ReadOnlyTree  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
 from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
@@ -666,7 +667,7 @@ def test_writer_follows_an_overridden_event_anchor() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         root: Path = copy_polished_tree(pinned, Path(scratch) / "polished-tree")
         polished: vanilla_write.Writer = cast(
-            vanilla_write.Writer, polished_claim.build(root).writes)
+            vanilla_write.Writer, build_polished(root).writes)
         head: HeadWriter = HeadWriter(root)
         stock: vanilla_write.Writer = vanilla_write.Writer(root)
         reference_object: Attempt = attempt(lambda: delete_object_row(polished, root))
@@ -750,6 +751,20 @@ def test_writer_follows_overridden_choice_sets() -> None:
 
 # -- polished's writer ------------------------------------------------------ #
 
+def find_polished_build() -> Callable[..., contract.Hack]:
+    """What builds polished's adapter: `build_hack`, or `build` where the claim
+    module has no such name."""
+    return getattr(polished_claim, "build_hack", None) or getattr(polished_claim, "build")
+
+
+def build_polished(root: Path) -> contract.Hack:
+    build: Callable[..., contract.Hack] = find_polished_build()
+    takes_files: bool = "files" in inspect.signature(build).parameters
+    copy: LoadedTree = LoadedTree(root)
+    files: list[ReadOnlyTree] = [ReadOnlyTree(copy)] if takes_files else []
+    return build(root, *files)
+
+
 def writer_class_of_polished() -> type | None:
     found: object = getattr(polished_write, "Writer", None)
     return found if isinstance(found, type) else None
@@ -775,22 +790,24 @@ def test_polished_writer_derives_from_vanilla_writer() -> None:
 
 def test_polished_claim_builds_its_writer_from_the_root_alone() -> None:
     pinned: Path = find_pinned_polishedcrystal()
-    source: str = inspect.getsource(polished_claim.build)
+    build: Callable[..., contract.Hack] = find_polished_build()
+    named: str = f"claim.{build.__name__}"
+    source: str = inspect.getsource(build)
     constructions: list[ast.Call] = find_writer_constructions(source)
     offences: list[str] = []
     if not constructions:
-        offences.append("claim.build constructs no Writer")
+        offences.append(f"{named} constructs no Writer")
     for call in constructions:
         if len(call.args) != 1 or call.keywords:
-            offences.append(f"claim.build:{call.lineno}: Writer(...) takes "
+            offences.append(f"{named}:{call.lineno}: Writer(...) takes "
                             f"{len(call.args)} positional and {len(call.keywords)} "
                             f"keyword argument(s), not the root alone")
     derived: type | None = writer_class_of_polished()
-    mounted: object = polished_claim.build(pinned).writes
+    mounted: object = build_polished(pinned).writes
     if derived is None or type(mounted) is not derived:
         offences.append(f"the mounted writer is a {type(mounted).__name__}, "
                         f"not polished.write.Writer")
-    check("claim.build mounts polished.write.Writer, built from the root "
+    check(f"{named} mounts polished.write.Writer, built from the root "
           "alone", not offences,
           ", ".join(offences))
 
@@ -881,7 +898,7 @@ def test_resize_follows_overridden_hooks() -> None:
         vanilla_root: Path = copy_writer_tree(crystal_pinned, Path(scratch) / "vanilla-tree",
                                               STOCK_FOLDER)
         polished_writer: vanilla_write.Writer = cast(
-            vanilla_write.Writer, polished_claim.build(stock_root).writes)
+            vanilla_write.Writer, build_polished(stock_root).writes)
         reference: ResizeObservation = observe_resize(
             polished_writer.resize_dialect, stock_root)
         stock: ResizeObservation = observe_resize(vanilla_resize.FamilyResize(), vanilla_root)
@@ -982,7 +999,7 @@ def test_dialects_take_no_arguments_and_polished_subclasses_them() -> None:
     polished_pinned: Path = find_pinned_polishedcrystal()
     crystal_pinned: Path = find_pinned_pokecrystal()
     polished_writer: vanilla_write.Writer = cast(
-        vanilla_write.Writer, polished_claim.build(polished_pinned).writes)
+        vanilla_write.Writer, build_polished(polished_pinned).writes)
     vanilla_writer: vanilla_write.Writer = vanilla_write.Writer(crystal_pinned)
     polished_dialects: list[object] = [polished_writer.resize_dialect,
                                        polished_writer.newmap_dialect]
@@ -1028,7 +1045,7 @@ def test_adders_follow_an_overridden_event_anchor() -> None:
         root: Path = copy_polished_tree(pinned, Path(scratch) / "polished-tree")
         shutil.copytree(pinned / "constants", root / "constants")
         polished: vanilla_write.Writer = cast(
-            vanilla_write.Writer, polished_claim.build(root).writes)
+            vanilla_write.Writer, build_polished(root).writes)
         head: HeadObjectWriter = HeadObjectWriter(root)
         reference: Attempt = attempt(lambda: add_object(polished, root))
         head_run: Attempt = attempt(lambda: add_object(head, root))

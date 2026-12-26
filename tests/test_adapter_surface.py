@@ -448,10 +448,22 @@ def _skip_reason(root: Path, folder: str, pinned: str) -> str:
     return ""
 
 
+def _build_asked_adapter(root: Path, tree: str) -> contract.Hack | hackmount.NearMiss:
+    """The hack of the adapter named `tree`: what the mount answers, or what that
+    answer builds where it can be asked to."""
+    answer: Any = hackmount.ask_adapter(root, tree)
+    build: Any = getattr(answer, "build_hack", None)
+    if build is None:
+        return answer
+    copy: contract.LoadedTree = contract.LoadedTree(root)
+    files: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
+    return build(files)
+
+
 def _mount_tree(tree: str, root: Path) -> Subject | str:
     """The mounted tree, or the reason the adapter gave for not mounting it."""
     try:
-        hack: contract.Hack | hackmount.NearMiss = hackmount.ask_adapter(root, tree)
+        hack: contract.Hack | hackmount.NearMiss = _build_asked_adapter(root, tree)
         if not isinstance(hack, contract.Hack):
             return f"{root} was refused by {tree}: {hack.reason}"
         catalog: tuple[tuple[str, str], ...] = tuple(hack.reads.maps().items())

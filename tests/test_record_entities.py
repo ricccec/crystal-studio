@@ -90,13 +90,25 @@ class MapListing:
     refused: set[str] = field(default_factory=set[str])
 
 
+def build_asked_adapter(root: Path, tree: str) -> contract.Hack | hackmount.NearMiss:
+    """The hack of the adapter named `tree`: what the mount answers, or what that
+    answer builds where it can be asked to."""
+    answer: Any = hackmount.ask_adapter(root, tree)
+    build: Any = getattr(answer, "build_hack", None)
+    if build is None:
+        return answer
+    copy: contract.LoadedTree = contract.LoadedTree(root)
+    files: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
+    return build(files)
+
+
 def mount_reader(tree: str) -> Any:
     """The mounted tree's reader, asserted to answer with entities."""
     folder: str = TREES[tree]
     root: Path = paths.find_checkout(folder)
     if not root.exists():
         raise TreeUnavailable(f"{root} is missing: {paths.explain_missing_checkout(folder)}")
-    hack: contract.Hack | hackmount.NearMiss = hackmount.ask_adapter(root, tree)
+    hack: contract.Hack | hackmount.NearMiss = build_asked_adapter(root, tree)
     assert isinstance(hack, contract.Hack), f"{root} was refused by {tree}: {hack.reason}"
     reader: Any = hack.reads
     package: str = "crystal_studio_sdk.record_entities"
