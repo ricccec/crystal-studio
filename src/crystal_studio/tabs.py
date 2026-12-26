@@ -42,16 +42,9 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 # The Ref an "Add new…" row carries is minted by `contract.add_ref`, on the port
 # side of the seam — the view draws the dim row because `Tab.adds` told it to,
 # and hands back a Ref it never assembled itself.
-from crystal_studio_sdk.contract import Ref, add_ref
+from crystal_studio_sdk.contract import EntitySchema, Ref, add_ref
+from .kinds import list_tab_titles
 from .tables import Tab, prompt_column
-
-#: Every tab the studio can show, in the order it shows them. A map gets the ones
-#: it has; the rest are hidden. "Unreadable" is the one a map with a broken event
-#: header gets *instead of* its objects — it still has a shape, and hiding a
-#: broken map from the person looking for the break is the worst thing this could
-#: do, so it comes up with the parse error where its NPCs would have been.
-ALL = ("Attributes", "NPCs", "Trainers", "Objects", "Warps", "Signposts",
-       "Triggers", "Connections", "Unreadable", "Roof", "Wild")
 
 
 class MapTabs(Vertical):
@@ -101,8 +94,10 @@ class MapTabs(Vertical):
             super().__init__()
             self.ref = ref
 
-    def __init__(self, **kwargs) -> None:
-        super().__init__(**kwargs)
+    def __init__(self, schemas: tuple[EntitySchema, ...], *,
+                 id: str | None = None) -> None:
+        super().__init__(id=id)
+        self._names: tuple[str, ...] = list_tab_titles(schemas)
         #: Per tab, the Ref of each row by its position in the table. A parallel
         #: list rather than a DataTable row key: the table is refilled wholesale
         #: on every load, and keys would only be a second thing to keep in step.
@@ -115,7 +110,7 @@ class MapTabs(Vertical):
 
     def compose(self) -> ComposeResult:
         with TabbedContent(id="tabs"):
-            for name in ALL:
+            for name in self._names:
                 with TabPane(name, id=_pane(name)):
                     yield Static("", id=f"note-{_slug(name)}", classes="tab-note")
                     yield DataTable(id=f"table-{_slug(name)}", cursor_type="row",
@@ -135,7 +130,7 @@ class MapTabs(Vertical):
 
         self._filling = True
         try:
-            for name in ALL:
+            for name in self._names:
                 tab = have.get(name)
                 if tab is None:
                     panes.hide_tab(_pane(name))
@@ -193,7 +188,7 @@ class MapTabs(Vertical):
         pane = panes.active_pane
         if pane is None:
             return None
-        name = _name(pane.id or "")
+        name: str = _name(pane.id or "", self._names)
         refs = self._refs.get(name, [])
         row = pane.query_one(DataTable).cursor_row
         return refs[row] if 0 <= row < len(refs) else None
@@ -276,8 +271,8 @@ def _pane(name: str) -> str:
     return f"pane-{_slug(name)}"
 
 
-def _name(pane_id: str) -> str:
-    return next((n for n in ALL if _pane(n) == pane_id), "")
+def _name(pane_id: str, names: tuple[str, ...]) -> str:
+    return next((n for n in names if _pane(n) == pane_id), "")
 
 
 def _slug(name: str) -> str:

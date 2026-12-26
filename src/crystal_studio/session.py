@@ -221,17 +221,17 @@ class Session:
         still have a grid and a name, and hiding them is how you fail to notice
         that a map is broken."""
         return sorted(
-            (MapRef(const, label) for label, const in self.hack.reads.maps().items()),
+            (MapRef(const, label) for label, const in self.hack.reads.list_maps().items()),
             key=lambda m: m.label,
         )
 
     def const_of(self, label: str) -> str:
-        """The map id a label names — the adapter's catalog, for the callers
-        (the view among them) that only hold the label."""
-        return self.hack.reads.maps().get(label, label)
+        """The map id a label names, from the adapter's catalog."""
+        return self.hack.reads.list_maps().get(contract.MapLabel(label), label)
 
-    def parses(self, const: str) -> bool:
-        return self.hack.reads.parses(const)
+    @property
+    def schemas(self) -> tuple[contract.EntitySchema, ...]:
+        return self.hack.reads.list_schemas()
 
     def load(self, label: str) -> MapData:
         """Everything about one map, from source — see :mod:`.reader`.
@@ -411,7 +411,7 @@ class Session:
 
     def _finding(self, d: Diagnostic) -> Finding:
         stem = Path(d.path).stem
-        known = d.path.startswith("maps/") and stem in self.hack.reads.maps()
+        known = d.path.startswith("maps/") and stem in self.hack.reads.list_maps()
         return Finding(
             severity=d.severity.value, code=d.code, message=d.message,
             location=d.location, line=d.line, map_label=stem if known else "",

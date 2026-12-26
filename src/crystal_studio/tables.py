@@ -1,17 +1,11 @@
 """What goes in the tables under the grid — and what a selected row *is*.
 
-Pure functions: each returns `(columns, rows)`, so the contents of every tab can
-be tested without starting a terminal and the widgets stay dumb. Nothing here
-opens a file — and nothing here parses one either. Each tab's input is a
-**declared record** (:class:`crystal_studio_sdk.contract.Npc`, :class:`crystal_studio_sdk.contract.Warp`,
-:class:`crystal_studio_sdk.contract.WildMon`, …) out of the contract package: that side declares
-the vocabulary, an adapter fills it in from whatever its grammar happens to be,
-and this side renders six lists it is handed and never learns what a
-`person_event` is.
-
-The carve-up into six is the contract's, not any engine's; what is decided *here*
-is only how each of them is drawn — which columns, in what order, and what a cell
-says when the record has nothing to put in it.
+Pure functions: a tab is built from a kind's schema, one map's entities of that
+kind and the studio's table for the kind, so the contents of every tab can be
+tested without starting a terminal and the widgets stay dumb. Nothing here opens
+a file — and nothing here parses one either. What a tab shows of an entity is the
+fields its schema lists, under their labels — a column each, or a row each in a
+field-and-value table — and this side never learns what a `person_event` is.
 
 Every coordinate shown is the number **written in the source**, because that is
 the number you would type to change it. Offsets a macro adds while assembling
@@ -20,15 +14,23 @@ belong to the assembled bytes and appear nowhere in this file.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from crystal_studio_sdk.contract import (UNSAID, Attributes, Link, Npc, Prop, Ref, Roof,
-                        Signpost, Trainer, Trigger, Warp, WildMon)
+from crystal_studio_sdk.contract import (UNSAID, Entity, EntitySchema, FieldName, Ref,
+                                         SourceText)
+from crystal_studio_sdk.contract.schema import Field
 from pret_toolkit.shared.coords import Tile
 
-#: An empty cell. The same dash the contract fills an unsaid header field with,
-#: imported rather than respelled so the two can never drift apart.
+from .kinds import UNREADABLE_TITLE, KindTable, Layout
+
+#: What a required cell with no value shows, unless its field groups the rows: the
+#: dash the contract fills an unsaid header field with, imported rather than
+#: respelled so the two cannot drift apart.
 _NONE = UNSAID
+
+_Y: FieldName = FieldName("y")
+_X: FieldName = FieldName("x")
 
 
 # --------------------------------------------------------------------------- #
@@ -72,46 +74,14 @@ class Tab:
     note: str = ""
 
 
-#: The studio shows wild encounters and will not edit them, and that had better
-#: be on screen rather than in a design document: a wild record is a fixed-size
-#: slot in a table the engine indexes by *position*, so writing a short one
-#: silently shifts every map below it onto somebody else's Pokémon.
-WILD_IS_READ_ONLY = (
-    "read-only — wild records are fixed-size and read by position; "
-    "a short one shifts every map below it. Edit data/wild/*.asm by hand."
-)
-
-ROOF_IS_READ_ONLY = (
-    "read-only — a roof belongs to the whole map group, not to this map. "
-    "Editing it here would repaint every town in the group."
-)
-
-
-#: Marks a row whose entry is in the file but past its list's count byte. The
-#: engine reads `db N` and stops, so it is written down and not in the game.
-#: Only an adapter whose lists *have* a count byte can ever set the flag this
-#: renders — prism's `db N` is the outlier; the `def_*` macros self-count, so a
-#: vanilla or polished row simply never carries it.
+#: Marks a row whose entity carries a warning: something wrong with an entry that
+#: can still be edited, such as one past its list's `db N` count byte, which is
+#: written in the file and never loaded by the game.
 UNDECLARED = "⚠"
 
-
-def _yx(r) -> tuple[str, str]:
-    return (_NONE if r.y is None else str(r.y), _NONE if r.x is None else str(r.x))
-
-
-def _num(r, shown: int | None = None) -> str:
-    """The `#` cell — and a mark on it when the engine will never get this far.
-
-    PhloxLab1F says `db 6 ; FIXME` over seven `person_event`s, so its seventh
-    object — a Max Revive on the floor — is in the source and not in the game.
-    The row is here because *the line is in the file*: the way to fix an object
-    that doesn't spawn is to look at it, and a table that hid it left you staring
-    at a map with a ball drawn on it that the studio said did not exist. What it
-    cannot do is pretend the count byte is right, so the row says so, and the
-    linter's `obj-count` says why.
-    """
-    n = r.index if shown is None else shown
-    return f"{n} {UNDECLARED}" if r.undeclared else str(n)
+#: What the unreadable tab says above the reason.
+_UNREADABLE_NOTE = ("this map's events do not parse, so nothing on it can be "
+                    "listed or edited. Its shape is still real.")
 
 
 #: The columns that hold numbers. A DataTable column is as wide as its widest
@@ -132,185 +102,93 @@ def prompt_column(cols: list[str]) -> int:
     return next((i for i, name in enumerate(cols) if i and name not in NUMERIC), 0)
 
 
-def _tile(r) -> Tile | None:
-    """The tile it stands on, or None when the coordinates aren't literal numbers.
-
-    An object whose `y` is a constant expression rather than a number still gets a
-    row — you can see it and delete it — but nothing can point at it on the grid,
-    and pretending otherwise would put it at (0, 0).
-    """
-    return None if r.y is None or r.x is None else Tile(y=r.y, x=r.x)
-
-
 # --------------------------------------------------------------------------- #
-# the object tabs                                                             #
-# --------------------------------------------------------------------------- #
-
-def npcs(recs: list[Npc]) -> Table:
-    cols = ["#", "y", "x", "sprite", "movement", "says", "event flag"]
-    rows = [Row([_num(r), *_yx(r), r.sprite, r.movement, r.says or _NONE, r.flag],
-                Ref("npc", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def trainers(recs: list[Trainer]) -> Table:
-    cols = ["#", "y", "x", "sprite", "class", "party", "sight", "event flag"]
-    rows = [Row([_num(r), *_yx(r), r.sprite, r.cls or _NONE, r.party or _NONE,
-                 r.sight or _NONE, r.flag or _NONE],
-                Ref("trainer", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def objects(recs: list[Prop]) -> Table:
-    """Item balls, TM balls, fruit trees, rocks, boulders — and the hidden items,
-    which an engine may keep in the other list entirely. See the module
-    docstring: none of them is a person, and that is what the tab is for."""
-    cols = ["#", "y", "x", "kind", "what", "qty", "event flag"]
-    rows = [Row([_num(r), *_yx(r), r.kind, r.what or _NONE, r.qty or _NONE,
-                 r.flag or _NONE],
-                Ref("prop", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def signposts(recs: list[Signpost]) -> Table:
-    """Every sign — the things you read. The hidden items an engine files with
-    them are on the Objects tab, where a person would look."""
-    cols = ["#", "y", "x", "kind", "points at"]
-    rows = [Row([_num(r), *_yx(r), r.kind or _NONE, r.points_at or _NONE],
-                Ref("signpost", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def warps(recs: list[Warp]) -> Table:
-    """`their warp #` is an index into the *destination* map's warp list, not a
-    map id. Off by one and you land in the wrong doorway."""
-    cols = ["#", "y", "x", "to map", "their warp #"]
-    rows = [Row([_num(r, r.index + 1), *_yx(r), r.to_map or _NONE,
-                 r.their_warp or _NONE],
-                Ref("warp", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def triggers(recs: list[Trigger]) -> Table:
-    cols = ["#", "scene", "y", "x", "runs"]
-    rows = [Row([_num(r), r.scene, *_yx(r), r.runs or _NONE],
-                Ref("trigger", r.handle), _tile(r))
-            for r in recs]
-    return cols, rows
-
-
-def connections(links: list[Link]) -> Table:
-    """`delta` is the alignment between the two maps' coordinate systems. The
-    map on the other side must carry exactly its negation, or the seam tears —
-    which is why it's a column and not a detail.
-
-    The computed columns exist only when some row fills them: the modern
-    `def_*` dialect writes just the offset and lets the assembler derive the
-    rest, so there is nothing written in the source for those cells to show.
-    """
-    links = sorted(links, key=lambda c: c.direction)
-    computed = any(c.coord is not None for c in links)
-    cols = (["direction", "to map", "coord", "offset", "strip", "delta"]
-            if computed else ["direction", "to map", "offset"])
-    rows = []
-    for c in links:
-        cells = [c.direction, c.target]
-        if computed:
-            cells += [_NONE if c.coord is None else str(c.coord), str(c.offset),
-                      _NONE if c.strip is None else str(c.strip),
-                      _NONE if c.delta is None else f"{c.delta:+d}"]
-        else:
-            cells += [str(c.offset)]
-        rows.append(Row(cells, Ref("connection", key=c.direction)))
-    return cols, rows
-
-
-# --------------------------------------------------------------------------- #
-# the read-only tabs                                                          #
+# building a tab                                                              #
 # --------------------------------------------------------------------------- #
 
 
-def attributes(attrs: Attributes) -> Table:
-    """The map itself, as a field/value table. Every row carries the same Ref, so
-    `e` opens the map form wherever the cursor happens to be sitting."""
-    ref = Ref("map")
-    pairs = [
-        ("Label", attrs.label),
-        ("Map id", attrs.const),
-        ("Group", f"{attrs.group}  (map {attrs.map_id} within it)"),
-        ("Size", f"{attrs.height} × {attrs.width} blocks"),
-        ("Blocks", attrs.blk),
-        ("Tileset", attrs.tileset),
-        ("Permission", attrs.permission),
-        ("Landmark", attrs.landmark),
-        ("Music", attrs.music),
-        ("Palette", attrs.palette),
-        ("Fish group", attrs.fishgroup),
-        ("Phone service", attrs.phone),
-        ("Border block", attrs.border_block),
-    ]
-    pairs += [(f"Section: {name}", bank or "floating — not pinned to a bank")
-              for name, bank in attrs.banks.items()]
-    return ["field", "value"], [Row([k, v], ref) for k, v in pairs]
+def build_tab(schema: EntitySchema, entities: Sequence[Entity],
+              kind_table: KindTable) -> Tab:
+    table: Table = (
+        _build_field_value_table(schema, entities)
+        if kind_table.layout is Layout.FIELD_AND_VALUE
+        else _build_row_table(schema, entities, kind_table.grouped))
+    adds: str = kind_table.adds if schema.editable else ""
+    return Tab(kind_table.title, table, adds=adds, note=kind_table.note)
 
 
-
-def roof(r: Roof) -> Table:
-    """The roof the engine loads for this map's group — and the two ways the
-    source disagrees with itself about it.
-
-    Both are worth a row rather than a footnote. `MapGroupRoofs` is indexed by
-    the group number with no adjustment, but every byte in it is commented with
-    the group *after* the one that reads it; and the table has 28 entries while
-    the game has 96 map groups, so most groups index past its end and pick up
-    whatever assembles next as a roof. Neither is this tool's to fix. Both are
-    things you would want to know before wondering why your town has no roof.
-    """
-    cols = ["field", "value"]
-    rows = [Row(["Group", str(r.group)])]
-
-    if r.past_end:
-        rows.append(Row([
-            "Roof", f"group {r.group} is past the end of MapGroupRoofs, which "
-                    f"has {r.entries} entries. The engine still indexes it, so "
-                    f"it reads whatever assembles after the table."]))
-    elif r.tiles is None:
-        rows.append(Row(["Roof", "none — MapGroupRoofs says -1 for this group"]))
-    else:
-        rows.append(Row(["Roof tiles", r.tile_file or
-                         f"roof {r.tiles}, which has no file behind it"]))
-
-    if r.colors:
-        morn, day, nite1, nite2 = r.colors
-        rows.append(Row(["Morn / day", f"{morn}   {day}"]))
-        rows.append(Row(["Nite", f"{nite1}   {nite2}"]))
-
-    if r.mislabelled is not None:
-        rows.append(Row([
-            "⚠ source", f"roofs.asm comments this byte '; group {r.mislabelled}', "
-                        f"but the engine reads it for group {r.group} "
-                        f"(LoadMapGroupRoof indexes by wMapGroup, no offset)."]))
-    return cols, rows
+def build_unreadable_tab(why: str) -> Tab:
+    table: Table = (["why"], [Row([why])])
+    return Tab(UNREADABLE_TITLE, table, note=_UNREADABLE_NOTE)
 
 
+def find_tile(entity: Entity) -> Tile | None:
+    """The tile written in the entity's `y` and `x`, or None when either is not a
+    number. Such an entity keeps its row but nothing can point at it on the grid,
+    and pretending otherwise would put it at (0, 0)."""
+    try:
+        return Tile(y=int(entity.values.get(_Y, "")), x=int(entity.values.get(_X, "")))
+    except ValueError:
+        return None
 
-def wild(blocks: dict[str, dict[str, list[WildMon]]]) -> Table:
-    """The map's encounters, keyed by which table they came from (GRASS, WATER),
-    then by time of day."""
-    formed = any(m.form for times in blocks.values()
-                 for mons in times.values() for m in mons)
-    cols = ["table", "time", "#", "level", "species"] + (["form"] if formed else [])
+
+def _build_row_table(schema: EntitySchema, entities: Sequence[Entity],
+                     grouped: tuple[FieldName, ...]) -> Table:
+    """An optional field that no entity fills is no column."""
+    fields: list[Field] = [
+        field for field in schema.fields
+        if field.required or any(entity.values.get(field.name) for entity in entities)]
     rows: list[Row] = []
-    for kind, times in blocks.items():
-        for t, (time, mons) in enumerate(times.items()):
-            for i, m in enumerate(mons):
-                cells = [kind if t == 0 and i == 0 else "",
-                         time if i == 0 else "",
-                         str(i + 1), str(m.level), m.species]
-                rows.append(Row(cells + ([m.form] if formed else [])))
-    return cols, rows
+    above: Entity | None = None
+    for entity in entities:
+        cells: list[str] = _draw_cells(entity, above, fields, grouped)
+        if entity.warning:
+            cells[0] = f"{cells[0]} {UNDECLARED}"
+        row: Row = _build_row(schema, entity, cells)
+        rows.append(row)
+        above = entity
+    return [field.label for field in fields], rows
+
+
+def _build_field_value_table(schema: EntitySchema,
+                             entities: Sequence[Entity]) -> Table:
+    """A required field always has a row, an optional one only with a value."""
+    rows: list[Row] = [
+        _build_row(schema, entity, [field.label, entity.values.get(field.name) or _NONE])
+        for entity in entities for field in schema.fields
+        if field.required or entity.values.get(field.name)]
+    return ["field", "value"], rows
+
+
+def _build_row(schema: EntitySchema, entity: Entity, cells: list[str]) -> Row:
+    ref: Ref | None = entity.ref if schema.editable else None
+    tile: Tile | None = find_tile(entity) if schema.has_position else None
+    return Row(cells, ref, tile)
+
+
+def _draw_cells(entity: Entity, above: Entity | None, fields: list[Field],
+                grouped: tuple[FieldName, ...]) -> list[str]:
+    repeated: set[FieldName] = _find_repeated_groups(entity, above, grouped)
+    return ["" if field.name in repeated else _draw_value(entity, field, grouped)
+            for field in fields]
+
+
+def _draw_value(entity: Entity, field: Field, grouped: tuple[FieldName, ...]) -> str:
+    value: SourceText | None = entity.values.get(field.name)
+    if value:
+        return value
+    return "" if field.name in grouped or not field.required else _NONE
+
+
+def _find_repeated_groups(entity: Entity, above: Entity | None,
+                          grouped: tuple[FieldName, ...]) -> set[FieldName]:
+    """The grouped fields that say what the row above says, up to the first one
+    that differs."""
+    repeated: set[FieldName] = set()
+    if above is None:
+        return repeated
+    for name in grouped:
+        if entity.values.get(name) != above.values.get(name):
+            break
+        repeated.add(name)
+    return repeated

@@ -43,6 +43,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
+from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
 from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
 
 SNAPSHOT = REPO / "tests" / "adapter-surface.json"
@@ -151,8 +152,9 @@ class Subject:
     catalog: tuple[tuple[str, str], ...]
 
     @property
-    def reads(self) -> contract.Reads:
-        return self.hack.reads
+    def reads(self) -> vanilla_read.Reader:
+        """The reader with its record reads; polished's is a subclass."""
+        return cast(vanilla_read.Reader, self.hack.reads)
 
     @property
     def writes(self) -> contract.Writes:

@@ -210,7 +210,6 @@ def read_marks(data: MapData) -> dict[tuple[int, int], str]:
 
 # --------------------------------------------------------------------------- the questions
 
-@expected_failure("a map is read through the catalog, schemas, entities and blocks alone")
 def test_a_map_is_read_from_a_reader_of_entities_alone() -> None:
     fake: FakeReads = build_every_kind()
     data: MapData = read_fake_map(fake)
@@ -224,8 +223,6 @@ def test_a_map_is_read_from_a_reader_of_entities_alone() -> None:
                "the geometry")
 
 
-@expected_failure("the tabs are the schemas the tree lists, in its order, and the columns "
-                  "are their fields' labels")
 def test_tabs_and_columns_come_from_the_schemas() -> None:
     fields: tuple[Field, ...] = (build_field("x", "column x"), build_field("hue", "colour"),
                                  build_field("y", "row y"))
@@ -246,7 +243,6 @@ def test_tabs_and_columns_come_from_the_schemas() -> None:
 
 # --------------------------------------------------------------------------- the wording
 
-@expected_failure("each kind's tab has its title, its Add new word and its note")
 def test_each_kind_has_its_title_add_word_and_note() -> None:
     fake: FakeReads = build_every_kind()
     data: MapData = read_fake_map(fake)
@@ -254,7 +250,6 @@ def test_each_kind_has_its_title_add_word_and_note() -> None:
     need_equal(found, list(WORDING.values()), "the wording of the tabs")
 
 
-@expected_failure("a tab's title is the one in the kind table")
 def test_changing_a_title_in_the_kind_table_changes_the_tab() -> None:
     package: str = "crystal_studio.kinds"
     need(importlib.util.find_spec(package) is not None, f"{package} is not built yet")
@@ -283,7 +278,6 @@ def test_changing_a_title_in_the_kind_table_changes_the_tab() -> None:
     need_equal(names, ["Folk"], "the tabs under the changed title")
 
 
-@expected_failure("only the roof has no tab when the map has no entry of it")
 def test_an_empty_kind_keeps_its_tab_unless_it_is_the_roof() -> None:
     target: Field = build_field("to_map", "to map")
     computed: Field = build_field("coord", "coord", required=False)
@@ -303,8 +297,6 @@ def test_an_empty_kind_keeps_its_tab_unless_it_is_the_roof() -> None:
 
 # --------------------------------------------------------------------------- empty values
 
-@expected_failure("an empty required value is a dash and keeps its column, an empty "
-                  "optional one is blank, and an optional field with no value is no column")
 def test_empty_values_are_drawn_by_what_the_field_requires() -> None:
     fields: tuple[Field, ...] = (
         build_field("number", "#"),
@@ -325,8 +317,6 @@ def test_empty_values_are_drawn_by_what_the_field_requires() -> None:
                "the rows")
 
 
-@expected_failure("in a field and value table a required field keeps its row and an "
-                  "optional one has a row only when it has a value")
 def test_a_field_and_value_table_has_a_row_for_each_required_field() -> None:
     fields: tuple[Field, ...] = (
         build_field("label", "Label"),
@@ -351,8 +341,6 @@ def test_a_field_and_value_table_has_a_row_for_each_required_field() -> None:
     need_equal([row.tile for row in tab.table[1]], [None] * 3, "the rows' tiles")
 
 
-@expected_failure("table and time are blank when they and the fields grouped before them "
-                  "repeat the row above, or when they are empty")
 def test_grouped_columns_are_blank_where_they_repeat_the_row_above() -> None:
     fields: tuple[Field, ...] = (
         build_field("table", "table"),
@@ -382,7 +370,6 @@ def test_grouped_columns_are_blank_where_they_repeat_the_row_above() -> None:
 
 # --------------------------------------------------------------------------- the rows
 
-@expected_failure("a warning marks the first cell of its row alone")
 def test_a_warning_marks_the_first_cell_of_its_row() -> None:
     fields: tuple[Field, ...] = (
         build_field("number", "#"),
@@ -398,8 +385,6 @@ def test_a_warning_marks_the_first_cell_of_its_row() -> None:
     need_equal(cells, [["0", "LASS"], ["1 ⚠", "LASS"]], "the rows")
 
 
-@expected_failure("a row of an editable kind carries its entity's ref, and a kind that "
-                  "cannot be written has neither refs nor an add row")
 def test_a_read_only_kind_offers_nothing_to_act_on() -> None:
     placed: tuple[Field, ...] = (build_field("y", "y"), build_field("x", "x"))
     npcs: list[Entity] = [build_entity(EntityKind.NPC, "a", y="1", x="2"),
@@ -423,8 +408,6 @@ def test_a_read_only_kind_offers_nothing_to_act_on() -> None:
     need_equal(refs, [None], "the refs of the roof")
 
 
-@expected_failure("a row of a kind with a position stands on its y and x, and its letter "
-                  "is drawn there")
 def test_only_a_kind_with_a_position_stands_on_a_tile() -> None:
     placed: tuple[Field, ...] = (build_field("y", "y"), build_field("x", "x"))
     fake: FakeReads = FakeReads(
@@ -441,8 +424,6 @@ def test_only_a_kind_with_a_position_stands_on_a_tile() -> None:
     need_equal(marks, {(7, 9): "N"}, "the marks")
 
 
-@expected_failure("an entity whose y or x is not a number keeps its row, has no tile and "
-                  "draws no mark")
 def test_coordinates_that_are_not_numbers_stand_nowhere() -> None:
     fields: tuple[Field, ...] = (
         build_field("y", "y"),
@@ -463,8 +444,6 @@ def test_coordinates_that_are_not_numbers_stand_nowhere() -> None:
     need_equal(marks, {(2, 2): "N"}, "the marks")
 
 
-@expected_failure("on a shared tile the letter is the trainer's, then the NPC's, the "
-                  "prop's, the sign's, the trigger's and the warp's")
 def test_the_letter_on_a_shared_tile_follows_the_kinds_order() -> None:
     placed: tuple[Field, ...] = (build_field("y", "y"), build_field("x", "x"))
     for winner in range(len(LETTERS_BY_PRIORITY)):
@@ -485,8 +464,6 @@ def test_the_letter_on_a_shared_tile_follows_the_kinds_order() -> None:
 
 # --------------------------------------------------------------------------- refusals
 
-@expected_failure("kinds that cannot be read give one Unreadable tab where the first "
-                  "would have been, the reason as the error, and no marks")
 def test_kinds_that_cannot_be_read_give_one_tab_saying_why() -> None:
     fake: FakeReads = build_every_kind()
     fake.refusals = {kind: f"the {kind} list does not parse" for kind in POSITIONED}
@@ -504,8 +481,6 @@ def test_kinds_that_cannot_be_read_give_one_tab_saying_why() -> None:
     need_equal(marks, {}, "the marks")
 
 
-@expected_failure("one kind that cannot be read leaves the others listed and draws none "
-                  "of their marks")
 def test_one_kind_that_cannot_be_read_leaves_the_others_listed() -> None:
     placed: tuple[Field, ...] = (build_field("y", "y"), build_field("x", "x"))
     kinds: tuple[EntityKind, ...] = (EntityKind.NPC, EntityKind.WARP, EntityKind.SIGN)
@@ -521,7 +496,6 @@ def test_one_kind_that_cannot_be_read_leaves_the_others_listed() -> None:
     need_equal(marks, {}, "the marks")
 
 
-@expected_failure("blocks that cannot be read leave the tabs and no geometry")
 def test_blocks_that_cannot_be_read_still_give_the_tabs() -> None:
     fake: FakeReads = build_every_kind()
     fake.blocks_refusal = "TownA.blk does not exist."
@@ -552,7 +526,6 @@ def replace_answer(reads: object, question: str, answer: object) -> None:
     setattr(reads, question, lambda: answer)
 
 
-@expected_failure("the map list and a label's id come from the reader's list of maps")
 def test_the_map_list_is_what_the_reader_lists() -> None:
     session: Session = open_session()
     replace_answer(session.hack.reads, "list_maps",
@@ -563,7 +536,6 @@ def test_the_map_list_is_what_the_reader_lists() -> None:
     need_equal(session.const_of("MadeUp"), "MADE_UP", "the id of the listed map")
 
 
-@expected_failure("a finding names its map when the reader lists it")
 def test_a_finding_names_a_map_the_reader_lists() -> None:
     session: Session = open_session()
     replace_answer(session.hack.reads, "list_maps",
@@ -574,7 +546,6 @@ def test_a_finding_names_a_map_the_reader_lists() -> None:
                "the map of the finding")
 
 
-@expected_failure("the session hands out the schemas the reader lists")
 def test_the_session_hands_out_the_readers_schemas() -> None:
     session: Session = open_session()
     schemas: tuple[EntitySchema, ...] = (build_schema(EntityKind.WARP),
@@ -584,13 +555,10 @@ def test_the_session_hands_out_the_readers_schemas() -> None:
     need_equal(getattr(session, "schemas"), schemas, "the session's schemas")
 
 
-@expected_failure("the session no longer asks whether a map parses")
 def test_the_session_offers_no_parses() -> None:
     need(not hasattr(Session, "parses"), "Session.parses is still there")
 
 
-@expected_failure("the app mounts one pane for each schema, in their order, with the "
-                  "Unreadable pane after the connections, and selects within them")
 def test_the_panes_are_the_schemas_the_session_hands_out() -> None:
     from textual.widgets import TabPane
 

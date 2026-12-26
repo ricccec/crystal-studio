@@ -7,80 +7,91 @@ nothing in here takes a lock, which is what lets `Session.load` run it on a
 thread while the UI stays alive.
 
 Nothing in here opens a file either, any more. Every question about the tree
-goes to the mounted hack's read adapter (`hacks/mount`), which answers in the
-seam's records — `contract.MapTables`, `contract.Blocks`, `contract.Attributes` — and
-this module only assembles those answers into the :class:`MapData` the view
-draws. Which five files a map's eight header facts are spread across, and what
-each of them calls the map, is exactly the knowledge that made this module
-prism's; it is the adapter's now, and that is why the view is still not allowed
-to ask.
+goes to the mounted hack's read adapter (`hacks/mount`), which answers with the
+tree's schemas, a map's entities of each kind and its blocks, and this module
+only assembles those answers into the :class:`MapData` the view draws. Which five
+files a map's eight header facts are spread across, and what each of them calls
+the map, is exactly the knowledge that made this module prism's; it is the
+adapter's now, and that is why the view is still not allowed to ask.
 
-A map whose event tables don't parse still comes back **with its geometry**,
-and the parse error where its objects would have been. Hiding a broken map from
-the person looking for the break is the worst thing this could do.
+A map whose entries cannot all be read still comes back **with its geometry**,
+and the reason where those entries would have been. Hiding a broken map from the
+person looking for the break is the worst thing this could do.
 """
 
 from __future__ import annotations
 
-import crystal_studio_sdk.contract as contract
-from . import tables
+from dataclasses import dataclass
+
+from crystal_studio_sdk.contract import (Blocks, Entity, EntityKind, MapConst,
+                                         MapLabel, Reads, Unreadable)
+from pret_toolkit.shared.coords import Tile
+
+from .kinds import KIND_TABLES, LETTER_PRECEDENCE, KindTable
 from .model import MapData, MapGeometry
+from .tables import Tab, build_tab, build_unreadable_tab, find_tile
 
 
-def read_map(reads, label: str) -> MapData:
+@dataclass(frozen=True)
+class _Listing:
+    """One map's entries: their tabs, their letters on the grid, and why some of
+    them could not be read."""
+    tabs: list[Tab]
+    marks: dict[Tile, str]
+    refusal: str | None
+
+
+def read_map(reads: Reads, label: str) -> MapData:
     """One map, whole, from the mounted adapter. No state."""
-    const = reads.maps().get(label, label)
-    tabs: list[tables.Tab] = []
-    error = None
-
-    events = None
-    try:
-        events = reads.tables(label)
-    except contract.Unreadable as exc:
-        error = str(exc)
-
-    tabs.append(tables.Tab("Attributes",
-                           tables.attributes(reads.attributes(label, const))))
-
-    if events is not None:
-        tabs += [
-            tables.Tab("NPCs", tables.npcs(events.npcs), adds="NPC"),
-            tables.Tab("Trainers", tables.trainers(events.trainers), adds="trainer"),
-            tables.Tab("Objects", tables.objects(events.props), adds="object"),
-            tables.Tab("Warps", tables.warps(events.warps), adds="warp"),
-            tables.Tab("Signposts", tables.signposts(events.signposts), adds="signpost"),
-            tables.Tab("Triggers", tables.triggers(events.triggers), adds="trigger"),
-        ]
-    else:
-        # The map has a shape but its tables can't be read. Say so where the
-        # objects would have been, rather than showing empty tables that read as
-        # "this map has nothing on it".
-        tabs.append(tables.Tab(
-            "Unreadable", (["why"], [tables.Row([error or ""])]),
-            note="this map's events do not parse, so nothing on it can be "
-                 "listed or edited. Its shape is still real."))
-
-    tabs.append(tables.Tab("Connections",
-                           tables.connections(reads.connections(const)),
-                           adds="connection"))
-
-    if (r := reads.roof(const)) is not None:
-        tabs.append(tables.Tab("Roof", tables.roof(r),
-                               note=tables.ROOF_IS_READ_ONLY))
-    tabs.append(tables.Tab("Wild", tables.wild(reads.wild(const)),
-                           note=tables.WILD_IS_READ_ONLY))
+    map_label: MapLabel = MapLabel(label)
+    const: MapConst = reads.list_maps().get(map_label, MapConst(label))
+    listing: _Listing = _list_map_entries(reads, map_label)
 
     try:
-        bd = reads.geometry(label)
-    except contract.Unreadable as exc:
-        return MapData(label, const, None, str(exc), tabs)
+        blocks: Blocks = reads.read_blocks(map_label)
+    except Unreadable as exc:
+        return MapData(label, const, None, str(exc), listing.tabs)
 
-    geometry = MapGeometry(
-        label=label, blocks=bd.blocks, height=bd.height, width=bd.width,
-        swatches=bd.swatches,
-        marks=events.marks if events is not None else {},
+    geometry: MapGeometry = MapGeometry(
+        label=label, blocks=blocks.blocks, height=blocks.height, width=blocks.width,
+        swatches=blocks.swatches, marks=listing.marks,
     )
-    return MapData(label, const, geometry, error, tabs)
+    return MapData(label, const, geometry, listing.refusal, listing.tabs)
+
+
+def _list_map_entries(reads: Reads, label: MapLabel) -> _Listing:
+    """Every kind the tree lists, in its order. The kinds that cannot be read
+    share one tab, where the first of them would have been, and then no letter is
+    drawn: a grid that showed only part of a map's entries would claim the rest of
+    its tiles are empty."""
+    tabs: list[Tab] = []
+    placed: dict[EntityKind, list[Entity]] = {}
+    refusal: str | None = None
+    for schema in reads.list_schemas():
+        try:
+            entities: list[Entity] = reads.list_entities(label, schema.kind)
+        except Unreadable as exc:
+            if refusal is None:
+                refusal = str(exc)
+                unreadable: Tab = build_unreadable_tab(refusal)
+                tabs.append(unreadable)
+            continue
+        kind_table: KindTable = KIND_TABLES[schema.kind]
+        if entities or not kind_table.hidden_when_empty:
+            tab: Tab = build_tab(schema, entities, kind_table)
+            tabs.append(tab)
+        if schema.has_position:
+            placed[schema.kind] = entities
+    marks: dict[Tile, str] = {} if refusal is not None else _place_letters(placed)
+    return _Listing(tabs, marks, refusal)
+
+
+def _place_letters(placed: dict[EntityKind, list[Entity]]) -> dict[Tile, str]:
+    """The letter on each tile: the kind that comes first is drawn over the rest."""
+    return {tile: KIND_TABLES[kind].letter
+            for kind in reversed(LETTER_PRECEDENCE)
+            for entity in placed.get(kind, [])
+            if (tile := find_tile(entity)) is not None}
 
 
 def sketch(reads, action) -> MapGeometry | None:

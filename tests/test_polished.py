@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
-from crystal_studio import tables  # noqa: E402
+from crystal_studio import reader  # noqa: E402
 from crystal_studio.session import Session  # noqa: E402
 from crystal_studio_hacks.vanilla.write import Writer  # noqa: E402
 
@@ -321,7 +321,8 @@ def test_wild_forms_and_roof(root: Path) -> None:
     check("a formed mon carries its form",
           w["grass"]["nite"][0].form == "ALOLAN_FORM")
     check("an unformed one carries nothing", w["grass"]["morn"][0].form == "")
-    cols, _rows = tables.wild(w)
+    tabs = reader.read_map(r, "TownA").tabs
+    cols, _rows = next(t for t in tabs if t.name == "Wild").table
     check("so the form column appears", cols[-1] == "form", str(cols))
     check("water is three slots, no times", len(w["water"]["any"]) == 3)
 

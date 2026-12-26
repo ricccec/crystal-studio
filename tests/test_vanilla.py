@@ -25,7 +25,7 @@ from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
 from pret_toolkit.shared.coords import Tile  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
-from crystal_studio import tables  # noqa: E402
+from crystal_studio import reader  # noqa: E402
 from crystal_studio.session import Session, SessionError  # noqa: E402
 
 FAILED = 0
@@ -309,7 +309,8 @@ def test_the_catalog(root: Path) -> None:
           len(links) == 1 and (links[0].direction, links[0].target,
                                links[0].offset) == ("west", "ROUTE_X", 2)
           and links[0].coord is None)
-    cols, _rows = tables.connections(links)
+    tabs = reader.read_map(r, "TownA").tabs
+    cols, _rows = next(t for t in tabs if t.name == "Connections").table
     check("so the table narrows to the three written columns",
           cols == ["direction", "to map", "offset"], str(cols))
 

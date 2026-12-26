@@ -142,7 +142,7 @@ class Studio(Flow, RepoWatch, MenuHost):
             yield MapList(id="sidebar")
             yield Centre()
             yield Diagnostics(id="findings")
-        yield MapTabs(id="tabs-pane")
+        yield MapTabs(self.session.schemas, id="tabs-pane")
         yield Banner(id="banner")
         yield Footer()
 
