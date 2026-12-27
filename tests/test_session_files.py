@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""After an edit or an undo, the session's copy of the files and what the reader
-shows are what is on disk.
+"""After an edit or an undo, the session's copy of the files, what the reader
+shows and what the linter reports are what is on disk.
 
 For the copy, the adapter is a fake loaded through `hack_path`: it claims any tree and keeps the
 read-only view it was handed. The checks read the session's copy through that view,
 and the disk by path. The files that are changed behind the session's back are `.txt`
 files, which the drift sweep does not watch.
 
-The tests of what the reader shows after a write use the real adapters instead, on
-a copy of the source files of each family checkout, which `pret-test` pins: one copy
-per tree for the whole file, whose changed files are put back after each test.
+The tests of what the reader shows and the linter reports after a write use the
+real adapters instead, on a copy of the source files of each family checkout, which
+`pret-test` pins: one copy per tree for the whole file, whose changed files are put
+back after each test.
 
 A test marked `expected_failure` must fail on its own assertion, and one that
 passes while still marked fails the file.
@@ -29,7 +30,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -37,9 +38,10 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
 from pret_toolkit.shared import caches, paths, world  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
-from crystal_studio_sdk.contract import (Action, DataPath, Entity,  # noqa: E402
-                                        EntityKind, FieldName, MapConst,
-                                        MapLabel, ParsedTree, Ref, Result)
+from crystal_studio_sdk.contract import (Action, DataPath, Diagnostic,  # noqa: E402
+                                        Entity, EntityKind, FieldName,
+                                        MapConst, MapLabel, ParsedTree, Ref,
+                                        Result)
 from crystal_studio.adapterchoice import AdapterFailed  # noqa: E402
 from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E402
                                     StaleWorld)
@@ -511,7 +513,7 @@ def read_map_header(session: Session, label: MapLabel) -> tuple[str, str, str]:
             str(header.values[tileset_field]))
 
 
-def add_map(session: Session, tree: FamilyTree) -> None:
+def preview_new_map(session: Session, tree: FamilyTree) -> Preview:
     form: type[Action] | None = session.form("newmap")
     need(form is not None, "the tree offers no form for a new map")
     with tempfile.TemporaryDirectory() as drawn:
@@ -521,7 +523,12 @@ def add_map(session: Session, tree: FamilyTree) -> None:
                                    "blk": str(grid)}
         fill_form: Callable[..., Action] = cast("Callable[..., Action]", form)
         action: Action = fill_form(TOWN_CONST, **answers)
-        session.act(action)
+        return session.preview(action)
+
+
+def add_map(session: Session, tree: FamilyTree) -> None:
+    preview: Preview = preview_new_map(session, tree)
+    session.apply(preview)
 
 
 def check_deleted_connection_is_not_listed(tree: FamilyTree) -> None:
@@ -622,6 +629,97 @@ def test_polished_undone_new_map_is_not_listed() -> None:
 
 def test_polished_added_map_shows_its_header() -> None:
     check_added_map_shows_its_header(POLISHED_TREE)
+
+
+# --- what the linter reports after a write ----------------------------------
+
+#: One tile more than the dialogue box of either tree holds.
+WIDE_LINE: str = "A" * 19
+WIDE_LINE_CODE = "text-width"
+#: The source line that draws `WIDE_LINE`.
+WIDE_TEXT_SOURCE: str = f'\ttext "{WIDE_LINE}"'
+
+
+class FindingPlace(NamedTuple):
+    """Which rule a finding is of, and where it points."""
+    code: str
+    path: str
+    line: int
+
+
+def add_map_with_wide_line(session: Session, tree: FamilyTree) -> FindingPlace:
+    """Add a map by one edit whose map file also holds a text block with a line
+    that is too wide, and give the finding it should raise."""
+    preview: Preview = preview_new_map(session, tree)
+    path: str = f"maps/{ADDED_MAP}.asm"
+    map_edits: list[Edit] = [edit for edit in preview.edits if edit.path == path]
+    need(len(map_edits) == 1, f"the new map writes {path} in {len(map_edits)} edits")
+    map_edits[0].new_text += f"\n{ADDED_MAP}WideText:\n{WIDE_TEXT_SOURCE}\n\tdone\n"
+    session.apply(preview)
+    written: str | None = read_disk(session, path)
+    need(written is not None, f"there is no {path}")
+    source_lines: list[str] = cast(str, written).split("\n")
+    line_number: int = source_lines.index(WIDE_TEXT_SOURCE) + 1
+    return FindingPlace(WIDE_LINE_CODE, path, line_number)
+
+
+def list_finding_places(found: list[Diagnostic]) -> list[FindingPlace]:
+    return [FindingPlace(finding.code, finding.path, finding.line) for finding in found]
+
+
+def lint_after_write(session: Session) -> list[Diagnostic]:
+    try:
+        return session.lint()
+    except FileNotFoundError as exc:
+        raise AssertionError(f"the lint after the write raised: {exc}") from exc
+
+
+def check_added_map_is_linted(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        session.lint()
+        wide: FindingPlace = add_map_with_wide_line(session, tree)
+        found: list[Diagnostic] = lint_after_write(session)
+        places: list[FindingPlace] = list_finding_places(found)
+        in_new_map: list[FindingPlace] = [place for place in places
+                                          if place.path == wide.path]
+        need(in_new_map == [wide],
+             f"the lint reports {in_new_map} in the new map's file, not {[wide]}")
+
+
+def check_undone_new_map_leaves_lint_as_before(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        found_before: list[Diagnostic] = session.lint()
+        places_before: list[FindingPlace] = list_finding_places(found_before)
+        wide: FindingPlace = add_map_with_wide_line(session, tree)
+        session.reload()
+        found_reread: list[Diagnostic] = session.lint()
+        places_reread: list[FindingPlace] = list_finding_places(found_reread)
+        need(wide in places_reread, f"after a re-read the lint does not report {wide}")
+        session.undo()
+        found: list[Diagnostic] = lint_after_write(session)
+        places: list[FindingPlace] = list_finding_places(found)
+        need(found == found_before,
+             f"after the undo the lint reports {places}, not {places_before}")
+
+
+@expected_failure("a map added by an edit is linted without a re-read")
+def test_vanilla_added_map_is_linted() -> None:
+    check_added_map_is_linted(VANILLA_TREE)
+
+
+@expected_failure("undoing a new map leaves the lint as it was before the add")
+def test_vanilla_undone_new_map_leaves_lint_as_before() -> None:
+    check_undone_new_map_leaves_lint_as_before(VANILLA_TREE)
+
+
+@expected_failure("a map added by an edit is linted without a re-read")
+def test_polished_added_map_is_linted() -> None:
+    check_added_map_is_linted(POLISHED_TREE)
+
+
+@expected_failure("undoing a new map leaves the lint as it was before the add")
+def test_polished_undone_new_map_leaves_lint_as_before() -> None:
+    check_undone_new_map_leaves_lint_as_before(POLISHED_TREE)
 
 
 def collect_tests() -> list[tuple[str, TestFn]]:
