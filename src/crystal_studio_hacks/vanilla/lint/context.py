@@ -23,7 +23,7 @@ from crystal_studio_sdk.contract import Diagnostic
 from crystal_studio_sdk.contract.suppressions import apply_suppressions
 from .. import box
 from ..box import Box
-from ..catalog import MAP_FOLDER
+from ..catalog import MAP_FOLDER, labels_by_const
 from .. import metrics as _metrics
 from ..metrics import Metrics, engine_is_readable
 from . import dialogue, rules
@@ -35,19 +35,19 @@ if TYPE_CHECKING:
 class FamilyLintContext:
     """One family tree, in the shape the text rules ask about.
 
-    `labels` is const -> map label. The width reader is built when first asked,
-    so mounting a tree whose engine files are mid-edit or absent does not fail;
-    the linter degrades to silence instead. The hooks are what forks per tree:
+    Which maps there are comes from the catalog, and the list of their files is
+    kept until `invalidate`. The width reader is built when first asked, so
+    mounting a tree whose engine files are mid-edit or absent does not fail; the
+    linter degrades to silence instead. The hooks are what forks per tree:
     `engine_files` is the set of files the box, the charmap and the widths are
     read from, `load_text_metrics` builds the width reader, and
     `locate_map_file` says where a map's file lives, relative to the repo.
-    The text of each map is parsed lazily and cached, so linting the repo parses
-    each file once and asking about one map does not pay for the rest.
+    The text of each map is parsed lazily and cached by file, so linting the repo
+    parses each file once and asking about one map does not pay for the rest.
     """
 
-    def __init__(self, root: Path, labels: dict[str, str]) -> None:
+    def __init__(self, root: Path) -> None:
         self.root = root
-        self._labels = labels
         self._text: dict[str, list[_dialogue.Block]] = {}
         self._source: dict[str, list[str]] = {}
         self._rel: dict[Path, str] = {}
@@ -90,7 +90,7 @@ class FamilyLintContext:
         """Whether a finding is about one map. Every family text finding lands in
         that map's own file, so this is just: does the finding sit in it? — there
         is no shared cross-map file for overflow the way connections have one."""
-        label = self._labels.get(only, only)
+        label = labels_by_const(self.root).get(only, only)
         return d.path == str(self.locate_map_file(label))
 
     def source_lines(self, rel: str) -> list[str]:
@@ -102,15 +102,12 @@ class FamilyLintContext:
         return self._source[rel]
 
     def invalidate(self, paths: Iterable[str]) -> None:
-        """Forget what these files told us, so the next lint sees the tree as it
-        now is. Repo-relative paths; called after an edit lands."""
-        by_stem = {label: const for const, label in self._labels.items()}
+        """Forget what these files told us, and which map files there are, so
+        the next lint sees the tree as it now is. Repo-relative paths."""
         for rel in paths:
             self._source.pop(rel, None)
-            label: str = Path(rel).stem
-            const: str | None = by_stem.get(label)
-            if const and Path(rel) == self.locate_map_file(label):
-                self._text.pop(const, None)
+            self._text.pop(rel, None)
+        self.__dict__.pop("map_files", None)
 
     # -- what the rules read -------------------------------------------------- #
     @property
@@ -121,17 +118,20 @@ class FamilyLintContext:
     def map_files(self) -> dict[str, Path]:
         """const -> map file, for every map whose asm exists on disk."""
         out: dict[str, Path] = {}
-        for const, label in self._labels.items():
+        for const, label in labels_by_const(self.root).items():
             path = self.root / self.locate_map_file(label)
             if path.exists():
                 out[const] = path
         return out
 
     def text_blocks(self, const: str) -> list[_dialogue.Block]:
-        if const not in self._text:
-            path = self.map_files.get(const)
-            self._text[const] = dialogue.parse(self.root, path, self.metrics) if path else []
-        return self._text[const]
+        path: Path | None = self.map_files.get(const)
+        if path is None:
+            return []
+        rel: str = self.rel(path)
+        if rel not in self._text:
+            self._text[rel] = dialogue.parse(self.root, path, self.metrics)
+        return self._text[rel]
 
     def rel(self, path: Path) -> str:
         if (cached := self._rel.get(path)) is None:

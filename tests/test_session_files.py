@@ -702,22 +702,18 @@ def check_undone_new_map_leaves_lint_as_before(tree: FamilyTree) -> None:
              f"after the undo the lint reports {places}, not {places_before}")
 
 
-@expected_failure("a map added by an edit is linted without a re-read")
 def test_vanilla_added_map_is_linted() -> None:
     check_added_map_is_linted(VANILLA_TREE)
 
 
-@expected_failure("undoing a new map leaves the lint as it was before the add")
 def test_vanilla_undone_new_map_leaves_lint_as_before() -> None:
     check_undone_new_map_leaves_lint_as_before(VANILLA_TREE)
 
 
-@expected_failure("a map added by an edit is linted without a re-read")
 def test_polished_added_map_is_linted() -> None:
     check_added_map_is_linted(POLISHED_TREE)
 
 
-@expected_failure("undoing a new map leaves the lint as it was before the add")
 def test_polished_undone_new_map_leaves_lint_as_before() -> None:
     check_undone_new_map_leaves_lint_as_before(POLISHED_TREE)
 

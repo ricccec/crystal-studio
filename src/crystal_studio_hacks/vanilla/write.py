@@ -236,7 +236,7 @@ class Writer:
             read_set(self.root, cs)
 
     def forget(self) -> None:
-        """Something was written: drop all that was parsed, so it is read again."""
+        """Something was written: empty the toolchain's caches."""
         caches.clear()
 
     def editor(self, label: str, const: str, ref: Ref,

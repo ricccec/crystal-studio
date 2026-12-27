@@ -28,6 +28,4 @@ class PolishedLintContext(FamilyLintContext):
 
 def build(root: Path) -> PolishedLintContext:
     """Polished's family linter: its n-gram width reader over the shared rules."""
-    from ..vanilla.catalog import labels_by_const
-    labels: dict[str, str] = dict(labels_by_const(root))
-    return PolishedLintContext(root, labels)
+    return PolishedLintContext(root)

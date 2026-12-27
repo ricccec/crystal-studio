@@ -131,7 +131,6 @@ WIDENED_TOKEN = "H"
 WIDENED_TILES = 40
 MISSING_ENGINE_FILE = "constants/not-built-yet.asm"
 TEXT_WIDTH_CODE = "text-width"
-LINT_LABELS: dict[str, str] = {CONST: LABEL}
 OTHER_CONST = "SOMEWHERE_ELSE"
 
 # the player's hooks
@@ -1132,7 +1131,7 @@ def test_lint_reads_the_widths_its_hook_returns() -> None:
         root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, MEASURED_TEXT)
         stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
         stock_width: int | None = metrics.load(root).width.get(WIDENED_TOKEN)
-        widened: FamilyLintContext = WidenedLintContext(root, LINT_LABELS)
+        widened: FamilyLintContext = WidenedLintContext(root)
         found: list[contract.Diagnostic] = widened.lint()
     check("the stock widths fit a short line and give it no findings",
           not stock_found and stock_width is None,
@@ -1148,7 +1147,7 @@ def test_lint_is_silent_when_its_engine_files_are_missing() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         root: Path = write_lint_tree(pinned, Path(scratch) / "tree", STOCK_FOLDER, TOO_WIDE_LINE)
         stock_found: list[contract.Diagnostic] = vanilla_lint.build(root).lint()
-        missing: FamilyLintContext = MissingEngineLintContext(root, LINT_LABELS)
+        missing: FamilyLintContext = MissingEngineLintContext(root)
         found: list[contract.Diagnostic] = missing.lint()
     check("the stock linter reports the overflow of a line one tile too wide",
           [d.code for d in stock_found] == [TEXT_WIDTH_CODE],
@@ -1193,7 +1192,7 @@ def test_lint_follows_an_overridden_map_file_location() -> None:
             pinned, Path(scratch) / "rooms-tree", RENAMED_FOLDER, TOO_WIDE_LINE)
         stock_offences: list[str] = find_lint_flow_offences(
             vanilla_lint.build(stock_root), stock_root, STOCK_FOLDER)
-        rooms: FamilyLintContext = RoomsLintContext(rooms_root, LINT_LABELS)
+        rooms: FamilyLintContext = RoomsLintContext(rooms_root)
         rooms_offences: list[str] = find_lint_flow_offences(rooms, rooms_root, RENAMED_FOLDER)
     check("the stock linter finds, places, attributes and forgets a map's finding "
           "under maps/", not stock_offences, ", ".join(stock_offences))
