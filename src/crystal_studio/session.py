@@ -27,9 +27,9 @@ in.
 *The preview is exact.* It is not a simulation — it is the very edits that will
 land, diffed against the very text they were computed from.
 
-*Undo is honest.* Each edit already records the text it replaced, so undo is that
-text, written back. It refuses if the file has moved since, because a file that
-changed under us is one whose old contents we have no business restoring.
+*Undo is honest.* Each change keeps the version from before it of every file it
+wrote, so undo is those versions, written back. It refuses if a file has moved since: a file
+that changed under us is one whose old contents we have no business restoring.
 """
 
 from __future__ import annotations
@@ -87,9 +87,11 @@ class Session:
         self.world = world.World.stamp(root)
 
     def _mount_adapter(self) -> contract.Hack:
-        copy: contract.LoadedTree = contract.LoadedTree(self.root)
-        view: contract.ReadOnlyTree = contract.ReadOnlyTree(copy)
-        return mount_chosen(self.root, self._hack_path, self._adapter, view)
+        files: contract.LoadedTree = contract.LoadedTree(self.root)
+        view: contract.ReadOnlyTree = contract.ReadOnlyTree(files)
+        hack: contract.Hack = mount_chosen(self.root, self._hack_path, self._adapter, view)
+        self._files: contract.LoadedTree = files  # kept only once the mount answered
+        return hack
 
     # -- has the ground moved? ------------------------------------------------ #
     def drifted(self) -> list[str]:
@@ -424,11 +426,9 @@ class Session:
     def apply(self, preview: Preview) -> Applied:
         """Write the previewed edits, then bring the linter back in step.
 
-        Applies exactly the edits that were shown. Checked twice, against two
-        different things: :meth:`_fresh` says the *repo* has not moved since we
-        read it, and `apply_edits` says each *file we are about to write* is still
-        the file the edit was computed from. Minutes can pass between opening a
-        form and confirming it, and both of those can go stale in that time.
+        Applies exactly the edits that were shown, after three checks: no source
+        file has changed since it was read (:meth:`_fresh`), no file to edit
+        differs from the copy's version of it, and none from its edit's `base`.
         """
         self._writable()
         self._fresh()
@@ -444,7 +444,7 @@ class Session:
         before = {d.key() for d in self.lint()}
 
         try:
-            applied.write_edits(self.root, changed)
+            applied.write_edits(self.root, self._files, changed)
         except StaleEdit as exc:
             raise SessionError(str(exc)) from exc
 
@@ -493,7 +493,7 @@ class Session:
             raise SessionError(f"{found.summary}: {found.blocked}. Left alone.")
 
         applied = self.history[index]
-        undo.restore(self.root, applied)
+        undo.restore(self.root, self._files, applied)
         del self.history[index]
         self._invalidate(applied.paths)
         return applied

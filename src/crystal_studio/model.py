@@ -78,7 +78,7 @@ class MapData:
     label: str
     const: str
     #: None only when the blocks themselves can't be read. A map whose *header*
-    #: is broken still has geometry, and an "Objects" tab saying why.
+    #: is broken still has geometry, and an `Unreadable` tab saying why.
     geometry: MapGeometry | None
     #: Why the header didn't parse, or the blocks couldn't be read. A map can
     #: have this *and* a geometry: the two failures are independent.

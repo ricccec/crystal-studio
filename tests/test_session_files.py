@@ -166,8 +166,6 @@ def raised_by(call: Callable[[], object]) -> Exception | None:
 
 # --- an edit ----------------------------------------------------------------
 
-@expected_failure("an edit of a held file that changed on disk is refused, "
-                  "and no file of the edit is written")
 def test_edit_of_a_held_file_changed_outside_writes_nothing() -> None:
     with open_session() as session:
         read_through_view(session, SECOND)
@@ -183,8 +181,6 @@ def test_edit_of_a_held_file_changed_outside_writes_nothing() -> None:
         need(not session.can_undo, "the refused edit is in the history")
 
 
-@expected_failure("an edit of a held file that was deleted on disk is refused, "
-                  "and the file is not created again")
 def test_edit_does_not_recreate_a_held_file_deleted_outside() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -196,7 +192,6 @@ def test_edit_does_not_recreate_a_held_file_deleted_outside() -> None:
         need_disk(session, FIRST, None, "the deleted file was created again")
 
 
-@expected_failure("after an edit the view reads what the edit wrote")
 def test_view_reads_what_an_edit_wrote() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -205,7 +200,6 @@ def test_view_reads_what_an_edit_wrote() -> None:
         need_view(session, FIRST, FIRST_AFTER, "the edit did not reach the copy")
 
 
-@expected_failure("a file an edit creates is held by the copy at what was written")
 def test_copy_holds_a_file_an_edit_created() -> None:
     with open_session() as session:
         change: Edit = rewrite(CREATED, None, CREATED_TEXT)
@@ -214,8 +208,6 @@ def test_copy_holds_a_file_an_edit_created() -> None:
         need_view(session, CREATED, CREATED_TEXT, "the copy does not hold the created file")
 
 
-@expected_failure("a second file that no longer matches what its edit was computed "
-                  "from stops the edit before the first file is written")
 def test_stale_second_file_leaves_the_first_unwritten() -> None:
     with open_session() as session:
         (session.root / SECOND).write_text(OUTSIDE)
@@ -227,7 +219,6 @@ def test_stale_second_file_leaves_the_first_unwritten() -> None:
         need(not session.can_undo, "the refused edit is in the history")
 
 
-@expected_failure("a write that fails half-way leaves the copy at what the disk holds")
 def test_write_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -241,8 +232,6 @@ def test_write_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
         need_view(session, SECOND, SECOND_BEFORE, "the copy is ahead of the disk")
 
 
-@expected_failure("an edit that wrote a file the drift sweep does not watch "
-                  "does not stop the next edit")
 def test_edit_of_an_unwatched_file_does_not_stop_the_next_edit() -> None:
     with open_session() as session:
         first: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
@@ -255,7 +244,6 @@ def test_edit_of_an_unwatched_file_does_not_stop_the_next_edit() -> None:
 
 # --- an undo ----------------------------------------------------------------
 
-@expected_failure("an undo restores the version from before the edit, line ids included")
 def test_undo_restores_the_line_ids() -> None:
     with open_session() as session:
         # Bytes first: lines parsed from held bytes get ids the parse cache does not hold.
@@ -272,7 +260,6 @@ def test_undo_restores_the_line_ids() -> None:
              f"the lines came back under other ids: {ids_before} became {ids_after}")
 
 
-@expected_failure("an undo of a created file removes it from the disk and from the copy")
 def test_undo_removes_a_created_file_from_disk_and_copy() -> None:
     with open_session() as session:
         change: Edit = rewrite(CREATED, None, CREATED_TEXT)
@@ -283,8 +270,6 @@ def test_undo_removes_a_created_file_from_disk_and_copy() -> None:
         need_view(session, CREATED, None, "the copy still holds the removed file")
 
 
-@expected_failure("an undo is refused whole when the disk differs from the version "
-                  "the copy holds of one of its files")
 def test_undo_is_refused_when_the_disk_differs_from_the_held_version() -> None:
     with open_session() as session:
         apply_first_and_second_rewrites(session)
@@ -300,7 +285,6 @@ def test_undo_is_refused_when_the_disk_differs_from_the_held_version() -> None:
         need(session.can_undo, "the refused undo left the history")
 
 
-@expected_failure("an undo that fails half-way leaves the copy at what the disk holds")
 def test_undo_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -315,8 +299,6 @@ def test_undo_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
         need_view(session, SECOND, SECOND_AFTER, "the copy and the disk differ")
 
 
-@expected_failure("undoing an earlier edit leaves a later edit's file as it is, "
-                  "on disk and in the copy")
 def test_undo_of_an_earlier_edit_leaves_the_later_file() -> None:
     with open_session() as session:
         read_through_view(session, LATER)
@@ -341,7 +323,6 @@ def test_edit_made_before_a_reread_can_still_be_undone() -> None:
         need_view(session, FIRST, FIRST_BEFORE, "the undo did not reach the view")
 
 
-@expected_failure("an undo after a re-read updates the new copy")
 def test_undo_after_a_reread_reaches_the_new_copy() -> None:
     with open_session() as session:
         change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)

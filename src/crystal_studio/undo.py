@@ -4,7 +4,7 @@ Undo is the one part of the studio whose correctness is not visible from its own
 code. Everything else either works or throws. An undo that is subtly wrong *puts
 a file back*, and the file it puts back is plausible.
 
-Two rules, and the second is the one people get wrong.
+Three rules, and the second is the one people get wrong.
 
 **Undone whole, or not at all.** Every file a mutation wrote is checked against
 exactly what we wrote there, and the checking loop finishes before the restoring
@@ -12,11 +12,17 @@ loop begins. So a mutation that wrote `A.asm` and `B.asm`, with `B.asm` since ed
 by hand, leaves `A.asm` alone too. One file that moved guards the whole change,
 because half a paired warp is worse than either warp.
 
-**Content, never order.** An undo is legal if the bytes are still ours — not if
-nothing has happened since. That is why the studio needs no "checkpoint" in its
+**Content, never order.** An undo is legal if each file still holds the bytes we
+wrote, and the session's copy, where it holds the file, agrees with the disk — not
+if nothing has happened since. That is why the studio needs no "checkpoint" in its
 history, and why pressing `r` cannot invalidate an undo: a mutation whose file you
 have since edited by hand refuses of its own accord, and says which file and why.
 Ordering rules would have been an approximation of this, and a worse one.
+
+**The session's copy of the files follows the disk.** Before a change or an undo
+writes over a file the copy holds, the disk is compared with the version held.
+Every write goes into the copy too, one that fails half-way included. A change
+keeps the version of each file from before it, and undo restores that version.
 """
 
 from __future__ import annotations
@@ -24,10 +30,12 @@ from __future__ import annotations
 import difflib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
-from pret_toolkit.shared.edits import Edit, apply_edits
+from crystal_studio_sdk.contract import DataPath, LoadedTree, SavedFile
+from pret_toolkit.shared.edits import Edit, apply_edits, require_fresh_base
 
-from .model import Finding, Mutation
+from .model import Finding, Mutation, StaleWorld
 
 
 @dataclass
@@ -42,6 +50,8 @@ class Applied:
         default_factory=dict[str, str | bytes | None])
     #: path -> what we wrote. Undo refuses if the file no longer matches this.
     wrote: dict[str, str | bytes] = field(default_factory=dict[str, str | bytes])
+    #: What the copy held of each file before. Undo restores these.
+    saved: list[SavedFile] = field(default_factory=list[SavedFile])
     notes: list[str] = field(default_factory=list[str])
     #: The map to be looking at now, if this action made one.
     select: str | None = None
@@ -72,15 +82,31 @@ class Applied:
                 out.append((rel, _ranges(before, after or "")))
         return out
 
-    def write_edits(self, root: Path, edits: list[Edit]) -> None:
-        """Write `edits` into the tree, keeping what each file held before and
-        what it holds now. Raises `StaleEdit` if a file has changed since its
-        edit was computed."""
+    def write_edits(self, root: Path, files: LoadedTree, edits: list[Edit]) -> None:
+        """Write `edits` into the tree and into the copy `files`, keeping what
+        each file held before and what it holds now.
+
+        Every file is checked before the first is written: raises `StaleWorld` if
+        one the copy holds has changed on disk, and `StaleEdit` if one has changed
+        since its edit was computed."""
+        paths: list[DataPath] = [DataPath(e.path) for e in edits]
+        _require_disk_matches_copy(files, paths)
         for e in edits:
-            path: Path = root / e.path
-            self.undo_to[e.path] = _read_content(path, e.binary)
-            self.wrote[e.path] = e.data if e.binary else e.new_text  # type: ignore[assignment]
-        apply_edits(root, edits, dry_run=False)
+            require_fresh_base(root, e)
+        for e in edits:
+            self._keep_versions(root, files, e)
+        try:
+            apply_edits(root, edits, dry_run=False)
+        finally:
+            _copy_from_disk(root, files, paths)
+
+    def _keep_versions(self, root: Path, files: LoadedTree, edit: Edit) -> None:
+        self.undo_to[edit.path] = _read_content(root / edit.path, edit.binary)
+        self.wrote[edit.path] = edit.data if edit.binary else edit.new_text  # type: ignore[assignment]
+        path: DataPath = DataPath(edit.path)
+        files.read_content(path)  # the copy holds it, so there is a version to save
+        saved: SavedFile = files.save_file(path)
+        self.saved.append(saved)
 
 
 def _ranges(before: str, after: str) -> str:
@@ -116,6 +142,21 @@ def _read_content(path: Path, binary: bool) -> str | bytes | None:
     return path.read_bytes() if binary else path.read_text()
 
 
+def _require_disk_matches_copy(files: LoadedTree, paths: list[DataPath]) -> None:
+    moved: list[str] = [path for path in paths if files.has_changed_on_disk(path)]
+    if moved:
+        raise StaleWorld(moved)
+
+
+def _copy_from_disk(root: Path, files: LoadedTree, paths: list[DataPath]) -> None:
+    """Make the copy hold what the disk does, for each path that is a file."""
+    for path in paths:
+        written: Path = root / path
+        if written.is_file():
+            content: bytes = written.read_bytes()
+            files.write_file(path, content)
+
+
 def mutations(root: Path, history: list[Applied]) -> list[Mutation]:
     """Everything written this session, oldest first, and whether each can still be
     taken back.
@@ -149,14 +190,37 @@ def mutations(root: Path, history: list[Applied]) -> list[Mutation]:
     return out
 
 
-def restore(root: Path, applied: Applied) -> None:
-    """Put back what one mutation replaced. The caller has already established, via
-    :func:`mutations`, that it may."""
-    for rel, before in applied.undo_to.items():
-        path = root / rel
-        if before is None:
-            path.unlink(missing_ok=True)
-        elif isinstance(before, bytes):
-            path.write_bytes(before)
+def restore(root: Path, files: LoadedTree, applied: Applied) -> None:
+    """Put back what one mutation replaced, on disk and in the copy `files`. The
+    caller has already established, via :func:`mutations`, that it may.
+
+    Raises `StaleWorld`, restoring nothing, if a file the copy holds has changed
+    on disk."""
+    paths: list[DataPath] = [DataPath(rel) for rel in applied.paths]
+    _require_disk_matches_copy(files, paths)
+    for saved in applied.saved:
+        if applied.undo_to[saved.path] is None:
+            _remove_created(root, files, saved)
         else:
-            path.write_text(before)
+            _write_back(root, files, saved)
+
+
+def _remove_created(root: Path, files: LoadedTree, saved: SavedFile) -> None:
+    (root / saved.path).unlink(missing_ok=True)
+    files.restore_file(saved)
+
+
+def _write_back(root: Path, files: LoadedTree, saved: SavedFile) -> None:
+    """Restore the saved version in the copy and write it to disk. A write that
+    fails leaves the copy at what the disk holds: the version it had, where the
+    disk was not touched."""
+    current: SavedFile = files.save_file(saved.path)
+    files.restore_file(saved)
+    content: bytes = cast(bytes, files.read_content(saved.path))  # the file existed
+    try:
+        (root / saved.path).write_bytes(content)
+    except OSError:
+        files.restore_file(current)
+        if files.has_changed_on_disk(saved.path):
+            _copy_from_disk(root, files, [DataPath(saved.path)])
+        raise
