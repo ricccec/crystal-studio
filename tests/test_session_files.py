@@ -15,6 +15,7 @@ passes while still marked fails the file.
 
 from __future__ import annotations
 
+import resource
 import sys
 import tempfile
 from collections.abc import Callable, Generator
@@ -28,10 +29,13 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
 from crystal_studio_sdk.contract import Action, DataPath, ParsedTree, Result  # noqa: E402
+from crystal_studio.adapterchoice import AdapterFailed  # noqa: E402
 from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E402
                                     StaleWorld)
 
 ADAPTER_NAME = "fake_files"
+#: A tree holding this file is one the adapter fails to build on.
+BROKEN_MARKER = "adapter-broken"
 FAKE_CLAIM = f'''\
 from crystal_studio_sdk.contract import Hack
 
@@ -51,6 +55,8 @@ def claims(root):
 
 
 def build_hack(root, files):
+    if (root / "{BROKEN_MARKER}").exists():
+        raise ValueError("the adapter does not open this tree")
     return Hack("{ADAPTER_NAME}", _Reads(files), writes=_Writes())
 '''
 
@@ -58,7 +64,7 @@ FIRST = "first.txt"
 SECOND = "second.txt"
 CREATED = "created.txt"
 TOWN = "maps/Town.asm"
-#: Two source files: the drift sweep watches them, so one edit can follow another.
+#: One file for each of two edits that share none.
 EARLIER = "maps/Earlier.asm"
 LATER = "maps/Later.asm"
 FIRST_BEFORE = "first before\n"
@@ -70,6 +76,8 @@ TOWN_BEFORE = "Town:\n\tdb 1\n\tdb 2\n"
 TOWN_AFTER = "Town:\n\tdb 1\n\tdb 3\n\tdb 2\n"
 OUTSIDE = "written outside the studio\n"
 READ_ONLY = 0o444
+#: The bytes a file may grow to while writes are cut short.
+SHORT_SIZE = 3
 
 TestFn = Callable[[], None]
 _EXPECTED_FAILURES: dict[str, str] = {}
@@ -310,6 +318,56 @@ def test_undo_of_an_earlier_edit_leaves_the_later_file() -> None:
         need_disk(session, EARLIER, FIRST_BEFORE, "the earlier edit was not undone")
         need_disk(session, LATER, SECOND_AFTER, "the later edit's file was put back")
         need_view(session, LATER, SECOND_AFTER, "the later edit's file was put back")
+
+
+@contextmanager
+def writes_cut_short() -> Generator[None]:
+    """A write stops after `SHORT_SIZE` bytes of a file and raises `OSError`, as
+    on a full disk. The operating system does it: it is the process's file size
+    limit, and Python ignores the signal that comes with it."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (SHORT_SIZE, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+
+
+def test_undo_that_leaves_a_file_short_leaves_the_copy_at_the_disk() -> None:
+    with open_session() as session:
+        change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
+        apply_file_edits(session, change)
+        with writes_cut_short():
+            failure: Exception | None = raised_by(session.undo)
+        need(isinstance(failure, OSError), f"the cut write did not fail: {failure!r}")
+        short: str = FIRST_BEFORE[:SHORT_SIZE]
+        need_disk(session, FIRST, short, "the write was not cut short")
+        need_view(session, FIRST, short, "the copy and the disk differ")
+
+
+def test_undo_of_a_read_only_file_keeps_the_line_ids_of_the_edit() -> None:
+    with open_session() as session:
+        change: Edit = rewrite(TOWN, TOWN_BEFORE, TOWN_AFTER)
+        apply_file_edits(session, change)
+        ids_edited: tuple[LineId, ...] = line_ids(session, TOWN)
+        (session.root / TOWN).chmod(READ_ONLY)
+        failure: Exception | None = raised_by(session.undo)
+        need(isinstance(failure, OSError), f"writing a read-only file answered {failure!r}")
+        need_view(session, TOWN, TOWN_AFTER, "the copy and the disk differ")
+        ids_after: tuple[LineId, ...] = line_ids(session, TOWN)
+        need(ids_after == ids_edited,
+             f"the untouched file came back under other ids: {ids_edited} became {ids_after}")
+
+
+def test_edit_after_a_failed_reread_shows_in_the_view() -> None:
+    with open_session() as session:
+        read_through_view(session, FIRST)
+        (session.root / BROKEN_MARKER).write_text("")
+        failure: Exception | None = raised_by(session.reload)
+        need(isinstance(failure, AdapterFailed), f"the re-read answered {failure!r}")
+        change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
+        apply_file_edits(session, change)
+        need_view(session, FIRST, FIRST_AFTER, "the edit did not reach the view")
 
 
 def test_edit_made_before_a_reread_can_still_be_undone() -> None:
