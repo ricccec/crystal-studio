@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""An edit and an undo keep the session's copy of the files equal to what is on disk.
+"""After an edit or an undo, the session's copy of the files and what the reader
+shows are what is on disk.
 
-The adapter is a fake loaded through `hack_path`: it claims any tree and keeps the
+For the copy, the adapter is a fake loaded through `hack_path`: it claims any tree and keeps the
 read-only view it was handed. The checks read the session's copy through that view,
 and the disk by path. The files that are changed behind the session's back are `.txt`
 files, which the drift sweep does not watch.
+
+The tests of what the reader shows after a write use the real adapters instead, on
+a copy of the source files of each family checkout, which `pret-test` pins: one copy
+per tree for the whole file, whose changed files are put back after each test.
 
 A test marked `expected_failure` must fail on its own assertion, and one that
 passes while still marked fails the file.
@@ -16,10 +21,13 @@ passes while still marked fails the file.
 from __future__ import annotations
 
 import resource
+import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any, cast
 
@@ -27,8 +35,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
+from pret_toolkit.shared import caches, paths, world  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
-from crystal_studio_sdk.contract import Action, DataPath, ParsedTree, Result  # noqa: E402
+from crystal_studio_sdk.contract import (Action, DataPath, Entity,  # noqa: E402
+                                        EntityKind, FieldName, MapConst,
+                                        MapLabel, ParsedTree, Ref, Result)
 from crystal_studio.adapterchoice import AdapterFailed  # noqa: E402
 from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E402
                                     StaleWorld)
@@ -389,6 +400,238 @@ def test_undo_after_a_reread_reaches_the_new_copy() -> None:
         read_through_view(session, FIRST)
         session.undo()
         need_view(session, FIRST, FIRST_BEFORE, "the undo did not reach the new copy")
+
+
+# --- what the reader shows after a write ------------------------------------
+
+#: A map both trees wire to a neighbour on the east and on the west.
+TOWN_MAP: MapLabel = MapLabel("NewBarkTown")
+TOWN_CONST: MapConst = MapConst("NEW_BARK_TOWN")
+ADDED_MAP: MapLabel = MapLabel("AddedTestRoom")
+ADDED_CONST: MapConst = MapConst("ADDED_TEST_ROOM")
+ADDED_HEIGHT = 4
+ADDED_WIDTH = 5
+#: The answers to the new-map form that are the same for both trees.
+COMMON_ADDED_ANSWERS: dict[str, str] = {
+    "label": ADDED_MAP, "const": ADDED_CONST, "group": "1",
+    "height": str(ADDED_HEIGHT), "width": str(ADDED_WIDTH), "border_block": "$05",
+    "environment": "INDOOR", "music": "MUSIC_VIOLET_CITY", "palette": "PALETTE_DAY"}
+
+
+@dataclass(frozen=True)
+class FamilyTree:
+    """A family checkout, and what its new-map form asks beyond `COMMON_ADDED_ANSWERS`."""
+    folder: str
+    added_answers: dict[str, str]
+
+
+VANILLA_TREE: FamilyTree = FamilyTree("pokecrystal", {
+    "tileset": "TILESET_HOUSE", "landmark": "LANDMARK_OLIVINE_CITY",
+    "phone": "FALSE", "fishgroup": "FISHGROUP_SHORE",
+    "script_section": "Map Scripts 1", "blocks_section": "Map Blocks 1"})
+POLISHED_TREE: FamilyTree = FamilyTree("polishedcrystal", {
+    "tileset": "TILESET_JOHTO_HOUSE", "sign": "SIGN_BUILDING",
+    "landmark": "OLIVINE_CITY", "phone": "0",
+    "script_section": "Pokemon Center Scripts 1"})
+
+
+@dataclass(frozen=True)
+class SourceCopy:
+    """The source files of a checkout, copied to a folder that is removed when
+    the interpreter exits."""
+    checkout: Path
+    scratch: tempfile.TemporaryDirectory[str]
+
+    @property
+    def root(self) -> Path:
+        return Path(self.scratch.name).resolve()
+
+
+def list_unwatched_names(folder: str, names: list[str]) -> list[str]:
+    return [name for name in names
+            if name in world.SKIP
+            or (not name.endswith(world.SOURCE) and Path(folder, name).is_file())]
+
+
+@cache
+def copy_source_files(folder: str) -> SourceCopy:
+    checkout: Path = paths.find_checkout(folder)
+    if not (checkout / "main.asm").is_file():
+        raise FileNotFoundError(f"no {folder} checkout at {checkout}")
+    scratch: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
+    shutil.copytree(checkout, scratch.name, ignore=list_unwatched_names,
+                    dirs_exist_ok=True)
+    return SourceCopy(checkout, scratch)
+
+
+def put_back_files(copy: SourceCopy, changed: list[str]) -> None:
+    for rel in changed:
+        original: Path = copy.checkout / rel
+        if original.exists():
+            shutil.copy2(original, copy.root / rel)
+        else:
+            (copy.root / rel).unlink()
+
+
+@contextmanager
+def open_family_session(tree: FamilyTree) -> Generator[Session]:
+    copy: SourceCopy = copy_source_files(tree.folder)
+    caches.clear()
+    untouched: world.World = world.World.stamp(copy.root)
+    try:
+        session: Session = Session(copy.root)
+        yield session
+    finally:
+        changed: list[str] = untouched.drift(copy.root)
+        put_back_files(copy, changed)
+
+
+def list_connected_sides(session: Session) -> list[str]:
+    entities: list[Entity] = session.hack.reads.list_entities(TOWN_MAP, EntityKind.CONNECTION)
+    return sorted(str(entity.ref.key) for entity in entities)
+
+
+def delete_west_connection(session: Session) -> None:
+    west: Ref = Ref("connection", key="west")
+    action: Action = session.deletion(TOWN_MAP, TOWN_CONST, west)
+    session.act(action)
+
+
+def list_map_labels(session: Session) -> list[MapLabel]:
+    return [MapLabel(ref.label) for ref in session.maps]
+
+
+def read_map_header(session: Session, label: MapLabel) -> tuple[str, str, str]:
+    """The map id, the size and the tileset the reader gives for a map."""
+    header: Entity = session.hack.reads.list_entities(label, EntityKind.MAP)[0]
+    const_field: FieldName = FieldName("const")
+    size_field: FieldName = FieldName("size")
+    tileset_field: FieldName = FieldName("tileset")
+    return (str(header.values[const_field]), str(header.values[size_field]),
+            str(header.values[tileset_field]))
+
+
+def add_map(session: Session, tree: FamilyTree) -> None:
+    form: type[Action] | None = session.form("newmap")
+    need(form is not None, "the tree offers no form for a new map")
+    with tempfile.TemporaryDirectory() as drawn:
+        grid: Path = Path(drawn) / "grid.blk"
+        grid.write_bytes(bytes(ADDED_HEIGHT * ADDED_WIDTH))
+        answers: dict[str, str] = {**COMMON_ADDED_ANSWERS, **tree.added_answers,
+                                   "blk": str(grid)}
+        fill_form: Callable[..., Action] = cast("Callable[..., Action]", form)
+        action: Action = fill_form(TOWN_CONST, **answers)
+        session.act(action)
+
+
+def check_deleted_connection_is_not_listed(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        sides_before: list[str] = list_connected_sides(session)
+        need(sides_before == ["east", "west"], f"{TOWN_MAP} starts with {sides_before}")
+        delete_west_connection(session)
+        sides: list[str] = list_connected_sides(session)
+        need(sides == ["east"], f"after the delete the reader still lists {sides}")
+
+
+def check_undone_delete_is_listed_again(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        delete_west_connection(session)
+        session.reload()
+        sides_deleted: list[str] = list_connected_sides(session)
+        need(sides_deleted == ["east"], f"after a re-read the reader lists {sides_deleted}")
+        session.undo()
+        sides: list[str] = list_connected_sides(session)
+        need(sides == ["east", "west"], f"after the undo the reader still lists {sides}")
+
+
+def check_added_map_is_listed(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        labels_before: list[MapLabel] = list_map_labels(session)
+        need(ADDED_MAP not in labels_before, f"the tree already has {ADDED_MAP}")
+        add_map(session, tree)
+        labels: list[MapLabel] = list_map_labels(session)
+        need(ADDED_MAP in labels, f"the map list does not have the new {ADDED_MAP}")
+
+
+def check_undone_new_map_is_not_listed(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        labels_before: list[MapLabel] = list_map_labels(session)
+        add_map(session, tree)
+        session.reload()
+        need(ADDED_MAP in list_map_labels(session),
+             f"after a re-read the map list does not have {ADDED_MAP}")
+        session.undo()
+        labels: list[MapLabel] = list_map_labels(session)
+        extra: set[MapLabel] = set(labels) - set(labels_before)
+        missing: set[MapLabel] = set(labels_before) - set(labels)
+        need(labels == labels_before,
+             "after the undo the map list is not the one from before the edit: "
+             f"extra {sorted(extra)}, missing {sorted(missing)}")
+
+
+def fill_reader_caches_with_town_header(session: Session) -> None:
+    read_map_header(session, TOWN_MAP)
+
+
+def check_added_map_shows_its_header(tree: FamilyTree) -> None:
+    with open_family_session(tree) as session:
+        fill_reader_caches_with_town_header(session)
+        add_map(session, tree)
+        shown: tuple[str, str, str] = read_map_header(session, ADDED_MAP)
+        typed: tuple[str, str, str] = (ADDED_CONST,
+                                       f"{ADDED_HEIGHT} × {ADDED_WIDTH} blocks",
+                                       tree.added_answers["tileset"])
+        need(shown == typed, f"the new map's header reads {shown}, not {typed}")
+
+
+@expected_failure("the reader no longer lists a deleted connection")
+def test_vanilla_deleted_connection_is_not_listed() -> None:
+    check_deleted_connection_is_not_listed(VANILLA_TREE)
+
+
+@expected_failure("the reader lists a connection again after its delete is undone")
+def test_vanilla_undone_delete_is_listed_again() -> None:
+    check_undone_delete_is_listed_again(VANILLA_TREE)
+
+
+@expected_failure("the map list has a new map")
+def test_vanilla_added_map_is_listed() -> None:
+    check_added_map_is_listed(VANILLA_TREE)
+
+
+@expected_failure("the map list drops a new map that is undone")
+def test_vanilla_undone_new_map_is_not_listed() -> None:
+    check_undone_new_map_is_not_listed(VANILLA_TREE)
+
+
+@expected_failure("the reader shows a new map's header as typed")
+def test_vanilla_added_map_shows_its_header() -> None:
+    check_added_map_shows_its_header(VANILLA_TREE)
+
+
+@expected_failure("the reader no longer lists a deleted connection")
+def test_polished_deleted_connection_is_not_listed() -> None:
+    check_deleted_connection_is_not_listed(POLISHED_TREE)
+
+
+@expected_failure("the reader lists a connection again after its delete is undone")
+def test_polished_undone_delete_is_listed_again() -> None:
+    check_undone_delete_is_listed_again(POLISHED_TREE)
+
+
+@expected_failure("the map list has a new map")
+def test_polished_added_map_is_listed() -> None:
+    check_added_map_is_listed(POLISHED_TREE)
+
+
+@expected_failure("the map list drops a new map that is undone")
+def test_polished_undone_new_map_is_not_listed() -> None:
+    check_undone_new_map_is_not_listed(POLISHED_TREE)
+
+
+@expected_failure("the reader shows a new map's header as typed")
+def test_polished_added_map_shows_its_header() -> None:
+    check_added_map_shows_its_header(POLISHED_TREE)
 
 
 def collect_tests() -> list[tuple[str, TestFn]]:
