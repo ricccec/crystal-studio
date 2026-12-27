@@ -180,7 +180,7 @@ def engine_is_readable(root: Path, files: tuple[str, ...]) -> bool:
 
 @lru_cache(maxsize=4)
 def load(root: Path) -> Metrics:
-    """Read the dict table and the strings it prints, once per tree."""
+    """Read the dict table and the strings it prints, and keep them by tree."""
     src = (root / _TEXT_ASM).read_text().split("\n")
 
     handler_of: dict[str, str] = {}      # token -> the routine that draws it

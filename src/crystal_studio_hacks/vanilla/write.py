@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import crystal_studio_sdk.contract as contract
 from crystal_studio_sdk.contract import Ref, Refused
+from pret_toolkit.shared import caches
 from pret_toolkit.shared.constants import ConstSet, read_set
 from pret_toolkit.asmedit import regions, trainerroster
 from pret_toolkit.asmedit.warpdel import WarpGrammar
@@ -235,9 +236,8 @@ class Writer:
             read_set(self.root, cs)
 
     def forget(self) -> None:
-        """Something was written: a new flag is a new name the next form must
-        offer. `shared/caches.py` clears this cache too; this is belt and braces."""
-        read_set.cache_clear()
+        """Something was written: drop all that was parsed, so it is read again."""
+        caches.clear()
 
     def editor(self, label: str, const: str, ref: Ref,
                said: list[object]) -> tuple[type, dict[str, str], dict[str, str]]:

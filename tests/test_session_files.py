@@ -584,52 +584,42 @@ def check_added_map_shows_its_header(tree: FamilyTree) -> None:
         need(shown == typed, f"the new map's header reads {shown}, not {typed}")
 
 
-@expected_failure("the reader no longer lists a deleted connection")
 def test_vanilla_deleted_connection_is_not_listed() -> None:
     check_deleted_connection_is_not_listed(VANILLA_TREE)
 
 
-@expected_failure("the reader lists a connection again after its delete is undone")
 def test_vanilla_undone_delete_is_listed_again() -> None:
     check_undone_delete_is_listed_again(VANILLA_TREE)
 
 
-@expected_failure("the map list has a new map")
 def test_vanilla_added_map_is_listed() -> None:
     check_added_map_is_listed(VANILLA_TREE)
 
 
-@expected_failure("the map list drops a new map that is undone")
 def test_vanilla_undone_new_map_is_not_listed() -> None:
     check_undone_new_map_is_not_listed(VANILLA_TREE)
 
 
-@expected_failure("the reader shows a new map's header as typed")
 def test_vanilla_added_map_shows_its_header() -> None:
     check_added_map_shows_its_header(VANILLA_TREE)
 
 
-@expected_failure("the reader no longer lists a deleted connection")
 def test_polished_deleted_connection_is_not_listed() -> None:
     check_deleted_connection_is_not_listed(POLISHED_TREE)
 
 
-@expected_failure("the reader lists a connection again after its delete is undone")
 def test_polished_undone_delete_is_listed_again() -> None:
     check_undone_delete_is_listed_again(POLISHED_TREE)
 
 
-@expected_failure("the map list has a new map")
 def test_polished_added_map_is_listed() -> None:
     check_added_map_is_listed(POLISHED_TREE)
 
 
-@expected_failure("the map list drops a new map that is undone")
 def test_polished_undone_new_map_is_not_listed() -> None:
     check_undone_new_map_is_not_listed(POLISHED_TREE)
 
 
-@expected_failure("the reader shows a new map's header as typed")
 def test_polished_added_map_shows_its_header() -> None:
     check_added_map_shows_its_header(POLISHED_TREE)
 

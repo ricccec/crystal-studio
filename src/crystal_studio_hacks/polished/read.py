@@ -91,7 +91,7 @@ class MeasuringReader(Reader, vanilla_read.MeasuringReader):
 
 
 # --------------------------------------------------------------------------- #
-# what polished rewrote, each file parsed once                                #
+# what polished rewrote, each file parsed and kept                            #
 # --------------------------------------------------------------------------- #
 
 @dataclass(frozen=True)

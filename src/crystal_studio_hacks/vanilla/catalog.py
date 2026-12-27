@@ -1,4 +1,4 @@
-"""The catalog files of a family tree, each parsed once per mount.
+"""The catalog files of a family tree, each parsed on first use and kept.
 
 The catalog lives in three files and each fact is read from the one that
 owns it: `data/maps/attributes.asm` names the maps (label <-> const, border,
@@ -9,9 +9,9 @@ are. None of the five is optional in a checkout that builds, but every
 lookup here still degrades to a dash — a tree mid-edit is a tree you
 especially want to look at.
 
-Everything file-shaped is parsed once per mount through `lru_cache`;
+Everything file-shaped is parsed on first use and kept through `lru_cache`;
 `shared.caches.clear` finds these caches by walking the imported modules, so
-a session reload drops them without this module knowing reloads exist.
+they are dropped without this module knowing when a file changes.
 """
 
 from __future__ import annotations
