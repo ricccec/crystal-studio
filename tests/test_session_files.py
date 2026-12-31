@@ -38,11 +38,12 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
 from pret_toolkit.shared import caches, paths, world  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
-from crystal_studio_sdk.contract import (DataPath, Diagnostic,  # noqa: E402
-                                        Entity, EntityKind, FieldName,
-                                        MapConst, MapLabel, ParsedTree, Ref,
-                                        Result)
-from crystal_studio_sdk.record_entities import RecordAction  # noqa: E402
+from crystal_studio_sdk.contract import (Action, AddEntity, DataPath,  # noqa: E402
+                                        DeleteEntity, Diagnostic, EditEntity, Entity,
+                                        EntityKind, FieldName, FieldValues, Form,
+                                        Intent, LoadedTree, MapConst, MapLabel,
+                                        ParsedTree, ReadOnlyTree, Ref, Result,
+                                        SourceText)
 from crystal_studio.adapterchoice import AdapterFailed  # noqa: E402
 from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E402
                                     StaleWorld)
@@ -50,18 +51,79 @@ from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E40
 ADAPTER_NAME = "fake_files"
 #: A tree holding this file is one the adapter fails to build on.
 BROKEN_MARKER = "adapter-broken"
+#: A tree holding this file is mounted without a write adapter.
+READ_ONLY_MARKER = "adapter-read-only"
+#: A tree holding this file is mounted with a writer that keeps no caches.
+PLAIN_MARKER = "adapter-keeps-nothing"
+#: A tree holding this file lists its maps' words as entities.
+SPEAKS_MARKER = "adapter-speaks"
+REFUSED_MAP = "Refused"
+REFUSAL = "that map is not for changing"
+FIRST = "first.txt"
 FAKE_CLAIM = f'''\
-from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract import (Entity, EntityKind, EntitySchema, FieldName,
+                                        FieldType, Hack, Ref, Refused)
+from crystal_studio_sdk.contract.schema import Field
+
+TEXT = EntitySchema(EntityKind.TEXT, (Field(FieldName("text"), "text", FieldType.LINES),),
+                    has_position=False, deletable=False)
 
 
 class _Reads:
-    def __init__(self, files):
+    def __init__(self, root, files):
+        self.root = root
         self.handed_files = files
+
+    def list_schemas(self):
+        if not (self.root / "{SPEAKS_MARKER}").exists():
+            return ()
+        return (TEXT,)
+
+    def list_entities(self, map, kind):
+        if not (self.root / "{SPEAKS_MARKER}").exists() or kind != EntityKind.TEXT:
+            raise AssertionError(f"the tree lists no {{kind}}")
+        return [Entity(kind, Ref("text", (map, map, 1)), {{FieldName("text"): "Hi"}})]
+
+
+class _ChoicesForm:
+    """Its one list is what the writer last read of `{FIRST}`."""
+
+    def __init__(self, writes):
+        self.writes = writes
+
+    def list_choices(self, field, typed, current_values):
+        return [self.writes.read_first()]
 
 
 class _Writes:
+    """Keeps what it has read until it is told to forget it."""
+
+    def __init__(self, root):
+        self.root = root
+        self.first = None
+
+    def read_first(self):
+        if self.first is None:
+            self.first = (self.root / "{FIRST}").read_text()
+        return self.first
+
+    def open_form(self, intent):
+        if intent.map == "{REFUSED_MAP}":
+            raise Refused("{REFUSAL}")
+        return _ChoicesForm(self)
+
+    def warm(self):
+        self.read_first()
+
     def forget(self):
-        pass
+        self.first = None
+
+
+class _PlainWrites:
+    """A writer that keeps nothing, so it has nothing to warm or forget."""
+
+    def open_form(self, intent):
+        return _ChoicesForm(self)
 
 
 def claims(root):
@@ -71,10 +133,14 @@ def claims(root):
 def build_hack(root, files):
     if (root / "{BROKEN_MARKER}").exists():
         raise ValueError("the adapter does not open this tree")
-    return Hack("{ADAPTER_NAME}", _Reads(files), writes=_Writes())
+    writes = _Writes(root)
+    if (root / "{PLAIN_MARKER}").exists():
+        writes = _PlainWrites()
+    if (root / "{READ_ONLY_MARKER}").exists():
+        writes = None
+    return Hack("{ADAPTER_NAME}", _Reads(root, files), writes=writes)
 '''
 
-FIRST = "first.txt"
 SECOND = "second.txt"
 CREATED = "created.txt"
 TOWN = "maps/Town.asm"
@@ -114,11 +180,45 @@ def rewrite(path: str, before: str | None, after: str) -> Edit:
     return Edit(path, True, f"rewrite {path}", new_text=after, base=before)
 
 
+class NoChange(Action):
+    """An action that is only what the contract asks of one."""
+
+    def describe_change(self) -> str:
+        return "edit files"
+
+    def compute_edits(self, tree: ParsedTree) -> Result:
+        return Result("edit files")
+
+
+def apply_preview(session: Session, preview: Preview) -> str | None:
+    """Apply, and answer the map to look at next. A session that asks the action
+    for more than the contract's `Action` has fails on an assertion."""
+    try:
+        return session.apply(preview).select
+    except AttributeError as exc:
+        if "selects" not in str(exc):
+            raise
+        raise AssertionError(f"apply asks more of an action than the contract: {exc}")
+
+
 def apply_file_edits(session: Session, *edits: Edit) -> None:
-    action: RecordAction = RecordAction()
+    action: Action = NoChange()
     result: Result = Result("edit files", edits=list(edits))
     preview: Preview = Preview(action, result)
-    session.apply(preview)
+    apply_preview(session, preview)
+
+
+def open_intent(session: Session, intent: Intent) -> Form:
+    need(hasattr(session, "open_form"), "Session.open_form is not built yet")
+    return getattr(session, "open_form")(intent)
+
+
+def submit_intent(session: Session, intent: Intent, **values: str) -> Action:
+    """The change an intent's form comes to, with `values` over what it opened with."""
+    form: Form = open_intent(session, intent)
+    typed: FieldValues = {FieldName(name): SourceText(value)
+                          for name, value in values.items()}
+    return form.submit({**form.initial_values, **typed})
 
 
 def apply_first_and_second_rewrites(session: Session) -> None:
@@ -128,7 +228,7 @@ def apply_first_and_second_rewrites(session: Session) -> None:
 
 
 @contextmanager
-def open_session() -> Generator[Session]:
+def open_session(*markers: str) -> Generator[Session]:
     with tempfile.TemporaryDirectory() as scratch:
         adapter_dir: Path = Path(scratch) / ADAPTER_NAME
         adapter_dir.mkdir()
@@ -140,6 +240,8 @@ def open_session() -> Generator[Session]:
         (root / TOWN).write_text(TOWN_BEFORE)
         (root / EARLIER).write_text(FIRST_BEFORE)
         (root / LATER).write_text(SECOND_BEFORE)
+        for marker in markers:
+            (root / marker).write_text("")
         session: Session = Session(root, adapter_dir, adapter=ADAPTER_NAME)
         yield session
 
@@ -188,6 +290,7 @@ def raised_by(call: Callable[[], object]) -> Exception | None:
 
 # --- an edit ----------------------------------------------------------------
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_edit_of_a_held_file_changed_outside_writes_nothing() -> None:
     with open_session() as session:
         read_through_view(session, SECOND)
@@ -203,6 +306,7 @@ def test_edit_of_a_held_file_changed_outside_writes_nothing() -> None:
         need(not session.can_undo, "the refused edit is in the history")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_edit_does_not_recreate_a_held_file_deleted_outside() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -214,6 +318,7 @@ def test_edit_does_not_recreate_a_held_file_deleted_outside() -> None:
         need_disk(session, FIRST, None, "the deleted file was created again")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_view_reads_what_an_edit_wrote() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -222,6 +327,7 @@ def test_view_reads_what_an_edit_wrote() -> None:
         need_view(session, FIRST, FIRST_AFTER, "the edit did not reach the copy")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_copy_holds_a_file_an_edit_created() -> None:
     with open_session() as session:
         change: Edit = rewrite(CREATED, None, CREATED_TEXT)
@@ -230,6 +336,7 @@ def test_copy_holds_a_file_an_edit_created() -> None:
         need_view(session, CREATED, CREATED_TEXT, "the copy does not hold the created file")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_stale_second_file_leaves_the_first_unwritten() -> None:
     with open_session() as session:
         (session.root / SECOND).write_text(OUTSIDE)
@@ -241,6 +348,7 @@ def test_stale_second_file_leaves_the_first_unwritten() -> None:
         need(not session.can_undo, "the refused edit is in the history")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_write_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -254,6 +362,7 @@ def test_write_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
         need_view(session, SECOND, SECOND_BEFORE, "the copy is ahead of the disk")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_edit_of_an_unwatched_file_does_not_stop_the_next_edit() -> None:
     with open_session() as session:
         first: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
@@ -266,6 +375,7 @@ def test_edit_of_an_unwatched_file_does_not_stop_the_next_edit() -> None:
 
 # --- an undo ----------------------------------------------------------------
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_restores_the_line_ids() -> None:
     with open_session() as session:
         # Bytes first: lines parsed from held bytes get ids the parse cache does not hold.
@@ -282,6 +392,7 @@ def test_undo_restores_the_line_ids() -> None:
              f"the lines came back under other ids: {ids_before} became {ids_after}")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_removes_a_created_file_from_disk_and_copy() -> None:
     with open_session() as session:
         change: Edit = rewrite(CREATED, None, CREATED_TEXT)
@@ -292,6 +403,7 @@ def test_undo_removes_a_created_file_from_disk_and_copy() -> None:
         need_view(session, CREATED, None, "the copy still holds the removed file")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_is_refused_when_the_disk_differs_from_the_held_version() -> None:
     with open_session() as session:
         apply_first_and_second_rewrites(session)
@@ -307,6 +419,7 @@ def test_undo_is_refused_when_the_disk_differs_from_the_held_version() -> None:
         need(session.can_undo, "the refused undo left the history")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -321,6 +434,7 @@ def test_undo_that_fails_half_way_leaves_the_copy_at_the_disk() -> None:
         need_view(session, SECOND, SECOND_AFTER, "the copy and the disk differ")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_of_an_earlier_edit_leaves_the_later_file() -> None:
     with open_session() as session:
         read_through_view(session, LATER)
@@ -347,6 +461,7 @@ def writes_cut_short() -> Generator[None]:
         resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_that_leaves_a_file_short_leaves_the_copy_at_the_disk() -> None:
     with open_session() as session:
         change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
@@ -359,6 +474,7 @@ def test_undo_that_leaves_a_file_short_leaves_the_copy_at_the_disk() -> None:
         need_view(session, FIRST, short, "the copy and the disk differ")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_of_a_read_only_file_keeps_the_line_ids_of_the_edit() -> None:
     with open_session() as session:
         change: Edit = rewrite(TOWN, TOWN_BEFORE, TOWN_AFTER)
@@ -373,6 +489,7 @@ def test_undo_of_a_read_only_file_keeps_the_line_ids_of_the_edit() -> None:
              f"the untouched file came back under other ids: {ids_edited} became {ids_after}")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_edit_after_a_failed_reread_shows_in_the_view() -> None:
     with open_session() as session:
         read_through_view(session, FIRST)
@@ -384,6 +501,7 @@ def test_edit_after_a_failed_reread_shows_in_the_view() -> None:
         need_view(session, FIRST, FIRST_AFTER, "the edit did not reach the view")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_edit_made_before_a_reread_can_still_be_undone() -> None:
     with open_session() as session:
         change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
@@ -395,6 +513,7 @@ def test_edit_made_before_a_reread_can_still_be_undone() -> None:
         need_view(session, FIRST, FIRST_BEFORE, "the undo did not reach the view")
 
 
+@expected_failure("a write asks an action only what the contract's Action answers")
 def test_undo_after_a_reread_reaches_the_new_copy() -> None:
     with open_session() as session:
         change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
@@ -403,6 +522,152 @@ def test_undo_after_a_reread_reaches_the_new_copy() -> None:
         read_through_view(session, FIRST)
         session.undo()
         need_view(session, FIRST, FIRST_BEFORE, "the undo did not reach the new copy")
+
+
+# --- what the session asks of an action and a writer --------------------------
+
+class KeptTree(NoChange):
+    """An action that keeps the tree it was asked to compute over."""
+
+    def __init__(self) -> None:
+        self.trees: list[ParsedTree] = []
+
+    def compute_edits(self, tree: ParsedTree) -> Result:
+        self.trees.append(tree)
+        return Result("keep the tree")
+
+
+def keep_previewed_tree(session: Session) -> ParsedTree:
+    action: KeptTree = KeptTree()
+    try:
+        cast(Any, session).preview(action)
+    except AttributeError as exc:
+        raise AssertionError(f"preview does not compute the action's edits: {exc}")
+    return action.trees[0]
+
+
+@expected_failure("a preview computes over a read-only view of the session's copy")
+def test_preview_computes_over_a_read_only_view_of_the_copy() -> None:
+    with open_session() as session:
+        read_through_view(session, FIRST)
+        (session.root / FIRST).write_text(OUTSIDE)
+        tree: ParsedTree = keep_previewed_tree(session)
+        need(isinstance(tree, ReadOnlyTree) and not isinstance(tree, LoadedTree),
+             f"the action was handed a {type(tree).__name__}")
+        data_path: DataPath = DataPath(FIRST)
+        seen: bytes | None = tree.read_content(data_path)
+        need(seen == FIRST_BEFORE.encode(),
+             f"the action reads {seen!r}, not the session's copy")
+
+
+@expected_failure("a preview after a re-read computes over the new copy")
+def test_preview_after_a_reread_computes_over_the_new_copy() -> None:
+    with open_session() as session:
+        read_through_view(session, FIRST)
+        (session.root / FIRST).write_text(OUTSIDE)
+        session.reload()
+        tree: ParsedTree = keep_previewed_tree(session)
+        data_path: DataPath = DataPath(FIRST)
+        seen: bytes | None = tree.read_content(data_path)
+        need(seen == OUTSIDE.encode(), f"the action reads {seen!r} after the re-read")
+
+
+class SelectsElsewhere(NoChange):
+    def compute_edits(self, tree: ParsedTree) -> Result:
+        change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
+        return Result("go elsewhere", [change], select_map=MapLabel("Elsewhere"))
+
+
+@expected_failure("the map to look at next is the one the result names")
+def test_the_map_to_look_at_next_is_the_results() -> None:
+    with open_session() as session:
+        action: Action = SelectsElsewhere()
+        try:
+            preview: Preview = cast(Any, session).preview(action)
+        except AttributeError as exc:
+            raise AssertionError(f"preview does not compute the action's edits: {exc}")
+        select: str | None = apply_preview(session, preview)
+        need(select == "Elsewhere", f"the map to look at is {select!r}")
+
+
+def list_first_choices(session: Session) -> list[str]:
+    add: AddEntity = AddEntity(MapLabel("Town"), EntityKind.NPC)
+    form: Form = open_intent(session, add)
+    field: FieldName = FieldName("item")
+    return [str(choice) for choice in form.list_choices(field, "", {})]
+
+
+@expected_failure("a write makes the writer drop what it had read")
+def test_a_write_makes_the_writer_forget_what_it_read() -> None:
+    with open_session() as session:
+        need(list_first_choices(session) == [FIRST_BEFORE], "the first answer is wrong")
+        change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
+        apply_file_edits(session, change)
+        after: list[str] = list_first_choices(session)
+        need(after == [FIRST_AFTER], f"after the write the form still offers {after}")
+
+
+@expected_failure("warming reaches a writer that keeps caches")
+def test_warming_reads_ahead_in_a_writer_that_keeps_caches() -> None:
+    with open_session() as session:
+        need(hasattr(session, "open_form"), "Session.open_form is not built yet")
+        session.warm()
+        (session.root / FIRST).write_text(OUTSIDE)
+        warmed: list[str] = list_first_choices(session)
+        need(warmed == [FIRST_BEFORE], f"nothing was read ahead: {warmed}")
+
+
+@expected_failure("a writer that keeps no caches is neither warmed nor told to forget")
+def test_a_writer_that_keeps_no_caches_is_left_alone() -> None:
+    with open_session(PLAIN_MARKER) as session:
+        failure: Exception | None = raised_by(session.warm)
+        need(failure is None, f"warming failed: {failure!r}")
+        change: Edit = rewrite(FIRST, FIRST_BEFORE, FIRST_AFTER)
+        failure = raised_by(lambda: apply_file_edits(session, change))
+        need(failure is None, f"the write failed: {failure!r}")
+        need_disk(session, FIRST, FIRST_AFTER, "the edit was not written")
+
+
+def check_form_is_refused(session: Session, map_label: str, sentence: str) -> None:
+    ref: Ref = Ref("npc", ("object", 0))
+    edit: EditEntity = EditEntity(MapLabel(map_label), ref)
+    refusal: Exception | None = raised_by(lambda: open_intent(session, edit))
+    need(isinstance(refusal, SessionError), f"the form was answered with {refusal!r}")
+    need(sentence in str(refusal), f"the refusal says {refusal}")
+
+
+@expected_failure("the adapter's refusal of a form is the session's refusal")
+def test_a_refused_form_is_refused_with_the_adapters_sentence() -> None:
+    with open_session() as session:
+        need(hasattr(session, "open_form"), "Session.open_form is not built yet")
+        check_form_is_refused(session, REFUSED_MAP, REFUSAL)
+
+
+@expected_failure("a tree mounted read-only opens no form")
+def test_a_read_only_tree_opens_no_form() -> None:
+    with open_session(READ_ONLY_MARKER) as session:
+        need(hasattr(session, "open_form"), "Session.open_form is not built yet")
+        check_form_is_refused(session, "Town", "read-only")
+
+
+def list_texts(session: Session) -> list[Entity]:
+    need(hasattr(session, "list_texts"), "Session.list_texts is not built yet")
+    return getattr(session, "list_texts")(MapLabel("Town"))
+
+
+@expected_failure("a tree that lists no text has no words to offer")
+def test_a_tree_without_a_text_kind_lists_no_text() -> None:
+    with open_session() as session:
+        found: list[Entity] = list_texts(session)
+        need(found == [], f"the tree lists {found}")
+
+
+@expected_failure("a map's words are the text entities the reader lists")
+def test_a_maps_words_are_the_readers_text_entities() -> None:
+    with open_session(SPEAKS_MARKER) as session:
+        found: list[Entity] = list_texts(session)
+        refs: list[Ref] = [entity.ref for entity in found]
+        need(refs == [Ref("text", ("Town", "Town", 1))], f"the words are {found}")
 
 
 # --- what the reader shows after a write ------------------------------------
@@ -496,7 +761,7 @@ def list_connected_sides(session: Session) -> list[str]:
 
 def delete_west_connection(session: Session) -> None:
     west: Ref = Ref("connection", key="west")
-    action: RecordAction = session.deletion(TOWN_MAP, TOWN_CONST, west)
+    action: Action = submit_intent(session, DeleteEntity(TOWN_MAP, west))
     session.act(action)
 
 
@@ -515,21 +780,19 @@ def read_map_header(session: Session, label: MapLabel) -> tuple[str, str, str]:
 
 
 def preview_new_map(session: Session, tree: FamilyTree) -> Preview:
-    form: type[RecordAction] | None = session.form("newmap")
-    need(form is not None, "the tree offers no form for a new map")
     with tempfile.TemporaryDirectory() as drawn:
         grid: Path = Path(drawn) / "grid.blk"
         grid.write_bytes(bytes(ADDED_HEIGHT * ADDED_WIDTH))
         answers: dict[str, str] = {**COMMON_ADDED_ANSWERS, **tree.added_answers,
                                    "blk": str(grid)}
-        fill_form: Callable[..., RecordAction] = cast("Callable[..., RecordAction]", form)
-        action: RecordAction = fill_form(TOWN_CONST, **answers)
-        return session.preview(action)
+        intent: AddEntity = AddEntity(TOWN_MAP, EntityKind.MAP)
+        action: Action = submit_intent(session, intent, **answers)
+        return cast(Any, session).preview(action)
 
 
 def add_map(session: Session, tree: FamilyTree) -> None:
     preview: Preview = preview_new_map(session, tree)
-    session.apply(preview)
+    apply_preview(session, preview)
 
 
 def check_deleted_connection_is_not_listed(tree: FamilyTree) -> None:
@@ -592,42 +855,52 @@ def check_added_map_shows_its_header(tree: FamilyTree) -> None:
         need(shown == typed, f"the new map's header reads {shown}, not {typed}")
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_vanilla_deleted_connection_is_not_listed() -> None:
     check_deleted_connection_is_not_listed(VANILLA_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_vanilla_undone_delete_is_listed_again() -> None:
     check_undone_delete_is_listed_again(VANILLA_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_vanilla_added_map_is_listed() -> None:
     check_added_map_is_listed(VANILLA_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_vanilla_undone_new_map_is_not_listed() -> None:
     check_undone_new_map_is_not_listed(VANILLA_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_vanilla_added_map_shows_its_header() -> None:
     check_added_map_shows_its_header(VANILLA_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_polished_deleted_connection_is_not_listed() -> None:
     check_deleted_connection_is_not_listed(POLISHED_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_polished_undone_delete_is_listed_again() -> None:
     check_undone_delete_is_listed_again(POLISHED_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_polished_added_map_is_listed() -> None:
     check_added_map_is_listed(POLISHED_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_polished_undone_new_map_is_not_listed() -> None:
     check_undone_new_map_is_not_listed(POLISHED_TREE)
 
 
+@expected_failure("a delete and a new map go through the session's forms")
 def test_polished_added_map_shows_its_header() -> None:
     check_added_map_shows_its_header(POLISHED_TREE)
 
@@ -703,18 +976,22 @@ def check_undone_new_map_leaves_lint_as_before(tree: FamilyTree) -> None:
              f"after the undo the lint reports {places}, not {places_before}")
 
 
+@expected_failure("a new map is added through the session's form")
 def test_vanilla_added_map_is_linted() -> None:
     check_added_map_is_linted(VANILLA_TREE)
 
 
+@expected_failure("a new map is added through the session's form")
 def test_vanilla_undone_new_map_leaves_lint_as_before() -> None:
     check_undone_new_map_leaves_lint_as_before(VANILLA_TREE)
 
 
+@expected_failure("a new map is added through the session's form")
 def test_polished_added_map_is_linted() -> None:
     check_added_map_is_linted(POLISHED_TREE)
 
 
+@expected_failure("a new map is added through the session's form")
 def test_polished_undone_new_map_leaves_lint_as_before() -> None:
     check_undone_new_map_leaves_lint_as_before(POLISHED_TREE)
 

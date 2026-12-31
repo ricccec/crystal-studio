@@ -13,10 +13,13 @@ the same questions are asked of it too.
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -37,6 +40,35 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
+
+
+def expected_failure(reason: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """A strict expected failure: the test is counted as failed once it stops failing
+    on an assertion. Any other error stays an error. `--runxfail` on the command line
+    reports the assertion as a failure."""
+    def mark(test: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(test)
+        def run_marked_test(*args: object) -> None:
+            try:
+                test(*args)
+            except AssertionError as exc:
+                if "--runxfail" in sys.argv:
+                    check(str(exc), False)
+                else:
+                    print(f"  [XFAIL] {reason}")
+                return
+            check(f"passes while marked as an expected failure: {reason}", False)
+        return run_marked_test
+    return mark
+
+
+def _submit_deletion(s: Session, label: str, ref: contract.Ref) -> contract.Action:
+    """The change a deletion's form comes to, submitted as it opened."""
+    if not hasattr(s, "open_form"):
+        raise AssertionError("Session.open_form is not built yet")
+    intent = contract.DeleteEntity(contract.MapLabel(label), ref)
+    form: contract.Form = getattr(s, "open_form")(intent)
+    return form.submit(form.initial_values)
 
 
 def expected_gap(label: str, invariant_holds: bool, detail: str = "") -> None:
@@ -344,7 +376,8 @@ def test_the_session_sees_no_name(root: Path) -> None:
     # The adder polished gets is *its own*: same class, stamped with the head
     # anchor and the twelve-slot object shape, so the form it builds has a
     # time-of-day box where vanilla's has two hour boxes.
-    adder = s.adders("NPC")[0]
+    writes = cast(Any, s.hack.writes)
+    adder = writes.adders("NPC")[0]
     slots = adder.shape.slots
     check("the NPC adder is polished's fork of it",
           adder.anchor == "_MapScriptHeader" and "time" in slots
@@ -353,6 +386,7 @@ def test_the_session_sees_no_name(root: Path) -> None:
           slots.index("radius_y") < slots.index("radius_x"))
 
 
+@expected_failure("the session previews what a deletion's form submits")
 def test_deletion_splices_the_head(root: Path) -> None:
     print("\ndeleting through the head block leaves the scripts below untouched")
     src = root / "maps/TownA.asm"
@@ -363,8 +397,8 @@ def test_deletion_splices_the_head(root: Path) -> None:
     # Polished names none of this fixture's objects, so the handle is the
     # unnamed shape — the list and the position, exactly what the read
     # adapter minted for the row.
-    preview = s.preview(s.deletion("TownA", "TOWN_A",
-                                   contract.Ref("npc", ("object", 0))))
+    teacher: contract.Ref = contract.Ref("npc", ("object", 0))
+    preview = cast(Any, s).preview(_submit_deletion(s, "TownA", teacher))
     s.apply(preview)
     after = src.read_text()
     check("the object_event is gone",
@@ -382,7 +416,7 @@ def test_deletion_splices_the_head(root: Path) -> None:
 def test_polished_offers_the_item_adders(root: Path) -> None:
     print("\npolished's Objects tab offers a ball and a hidden item of its own")
     s = Session(root)
-    adders = s.adders("object")
+    adders = cast(Any, s.hack.writes).adders("object")
     by = {a.name: a for a in adders}
     check("two line-only adders, no block between them",
           set(by) == {"itemball", "hiddenitem"}, str(set(by)))

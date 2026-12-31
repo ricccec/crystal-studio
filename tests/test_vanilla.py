@@ -13,8 +13,10 @@ this repo, the same questions are asked of it too.
 
 from __future__ import annotations
 
+import functools
 import sys
 from collections import Counter
+from collections.abc import Callable
 import tempfile
 from pathlib import Path
 from typing import Any, cast
@@ -39,6 +41,39 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
+
+
+def expected_failure(reason: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """A strict expected failure: the test is counted as failed once it stops failing
+    on an assertion. Any other error stays an error. `--runxfail` on the command line
+    reports the assertion as a failure."""
+    def mark(test: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(test)
+        def run_marked_test(*args: object) -> None:
+            try:
+                test(*args)
+            except AssertionError as exc:
+                if "--runxfail" in sys.argv:
+                    check(str(exc), False)
+                else:
+                    print(f"  [XFAIL] {reason}")
+                return
+            check(f"passes while marked as an expected failure: {reason}", False)
+        return run_marked_test
+    return mark
+
+
+def _submit_intent(s: Session, intent: contract.Intent) -> contract.Action:
+    """The change an intent's form comes to, submitted as it opened."""
+    if not hasattr(s, "open_form"):
+        raise AssertionError("Session.open_form is not built yet")
+    form: contract.Form = getattr(s, "open_form")(intent)
+    return form.submit(form.initial_values)
+
+
+def _submit_deletion(s: Session, label: str, ref: contract.Ref) -> contract.Action:
+    intent = contract.DeleteEntity(contract.MapLabel(label), ref)
+    return _submit_intent(s, intent)
 
 
 # --------------------------------------------------------------------------- #
@@ -425,6 +460,7 @@ def test_the_session_degrades_to_absence(root: Path) -> None:
     check("it declares a linter, and no ruler — the charmap and the widths are "
           "the measurement, and this tree has neither",
           s.lints is True and s.measures is False)
+    writes = cast(Any, s.hack.writes)
     # NPC, warp and signpost offer one form each. The object tab offers three —
     # the item ball, the fruit tree and the hidden item — because each writes a
     # block an entry points at, and each is a different block. (The hidden item
@@ -432,13 +468,13 @@ def test_the_session_degrades_to_absence(root: Path) -> None:
     # offers one too: a trainer's entry line points at a battle block, and this
     # dialect writes it — the first block adder real on both trees.
     check("the line-only tabs offer one form each",
-          all(len(s.adders(k)) == 1
+          all(len(writes.adders(k)) == 1
               for k in ("NPC", "warp", "signpost")))
     check("the object tab offers three block writers: ball, tree, hidden item",
-          len(s.adders("object")) == 3)
+          len(writes.adders("object")) == 3)
     check("trainers now offer one, a block writer that forks per dialect",
-          len(s.adders("trainer")) == 1)
-    check("the sprite hint is silence", s.sprite_hint("TOWN_A", "SPRITE_TEACHER") == "")
+          len(writes.adders("trainer")) == 1)
+    check("the sprite hint is silence", writes.sprite_hint("TOWN_A", "SPRITE_TEACHER") == "")
     try:
         s.measure("Hello.")
         check("measuring refuses with a sentence rather than crashing on the "
@@ -448,34 +484,37 @@ def test_the_session_degrades_to_absence(root: Path) -> None:
               "missing charmap", "vanilla" in str(exc))
     check("reword crosses now, and takes no dialect: both trees write the same "
           "text macros",
-          s.form("reword").name == "reword")
+          writes.form("reword").name == "reword")
     check("resize crosses, and carries the family's width-first shape",
-          s.form("resize").dialect.shape.height_first is False)
+          writes.form("resize").dialect.shape.height_first is False)
     check("newmap crosses too, asking this tree's own header arguments",
-          "fishgroup" in [f.name for f in s.form("newmap").FIELDS])
+          "fishgroup" in [f.name for f in writes.form("newmap").FIELDS])
     # Editing an entry crosses, and so does editing the *map* now: the header
     # form opens on the two files the family splits its header over.
-    action, values, _ = s.editor("TownA", "TOWN_A",
-                                 contract.Ref("npc", "TOWNA_TEACHER"))
+    action, values, _ = writes.editor("TownA", "TOWN_A",
+                                      contract.Ref("npc", "TOWNA_TEACHER"),
+                                      s.hack.reads.texts("TownA"))
     check("editing an npc opens the object editor on what is there",
           action.title == "Edit an object"
           and values["sprite"] == "SPRITE_TEACHER")
-    action, values, _ = s.editor("TownA", "TOWN_A", contract.Ref("map", "TOWN_A"))
+    action, values, _ = writes.editor("TownA", "TOWN_A",
+                                      contract.Ref("map", "TOWN_A"), [])
     check("editing the map itself opens the header form, prefilled",
           action.name == "editmap" and "fishgroup" in [f.name for f in action.FIELDS]
           and values["const"] == "TOWN_A" and bool(values["tileset"]))
 
 
+@expected_failure("the session previews what a deletion's form submits")
 def test_deletion_crosses_the_seam(root: Path) -> None:
     print("\ndeletion crosses the seam: the entry goes, the const goes with it")
     src = root / "maps/TownA.asm"
     before = src.read_text()
     s = Session(root)
 
-    act = s.deletion("TownA", "TOWN_A", contract.Ref("trainer", "TOWNA_YOUNGSTER"))
+    act = _submit_deletion(s, "TownA", contract.Ref("trainer", "TOWNA_YOUNGSTER"))
     check("the action names the thing on the confirm screen",
-          "TOWNA_YOUNGSTER" in act.describe())
-    preview = s.preview(act)
+          "TOWNA_YOUNGSTER" in act.describe_change())
+    preview = cast(Any, s).preview(act)
     check("the preview is one file", [e.path for e in preview.edits]
           == ["maps/TownA.asm"] and preview.edits[0].changed)
     check("the orphaned script is a note, not a silence",
@@ -500,10 +539,11 @@ def test_deletion_crosses_the_seam(root: Path) -> None:
     # neighbour here (no block of its own), so the far side can't be mirrored —
     # which must be *said*, as a one-way note, not crash the splice.
     before_attrs = (root / "data/maps/attributes.asm").read_text()
-    act = s.deletion("TownA", "TOWN_A", contract.Ref("connection", key="west"))
+    west: contract.Ref = contract.Ref("connection", key="west")
+    built = cast(Any, s.hack.writes).deletion("TownA", "TOWN_A", west)
     check("a connection hands back a disconnect action, not a refusal",
-          act.name == "disconnect", act.describe())
-    preview = s.preview(act)
+          built.name == "disconnect", built.describe())
+    preview = cast(Any, s).preview(_submit_deletion(s, "TownA", west))
     check("the one-way neighbour is a note, not a silent repair",
           any("one-way" in n for n in preview.notes), str(preview.notes))
     s.apply(preview)
@@ -578,6 +618,7 @@ def _warp_fixture(tmp: Path) -> Path:
     return root
 
 
+@expected_failure("the session previews what a deletion's form submits")
 def test_warp_deletion_crosses(root: Path) -> None:
     """The renumber/refuse triad, and the grammar proved to be data.
 
@@ -667,10 +708,10 @@ def test_warp_deletion_crosses(root: Path) -> None:
 
     # -- end to end, through the seam ------------------------------------------ #
     s = Session(root)
-    act = s.deletion("TownA", "TOWN_A", contract.Ref("warp", ("warp", 1)))
+    act = _submit_deletion(s, "TownA", contract.Ref("warp", ("warp", 1)))
     check("the seam hands back an action, not a refusal",
-          "warp #2" in act.describe(), act.describe())
-    preview = s.preview(act)
+          "warp #2" in act.describe_change(), act.describe_change())
+    preview = cast(Any, s).preview(act)
     check("the preview spans both files",
           sorted(e.path for e in preview.edits)
           == ["maps/HouseA.asm", "maps/TownA.asm"],
@@ -693,9 +734,9 @@ def _warp_lines(text: str) -> str:
 
 def _refused(s: Session, label: str, const: str, ref, phrase: str) -> bool:
     try:
-        s.deletion(label, const, ref)
+        cast(Any, s.hack.writes).deletion(label, const, ref)
         return False
-    except SessionError as exc:
+    except contract.Refused as exc:
         return phrase in str(exc)
 
 
@@ -1317,7 +1358,7 @@ def test_the_resize_form(root: Path) -> None:
     from crystal_studio_hacks.vanilla.resize import VANILLA
     from pret_toolkit.asmedit import mapresize as MR
 
-    form = Session(root).form("resize")
+    form = cast(Any, Session(root).hack.writes).form("resize")
     check("the write adapter offers a resize form", form is not None)
 
     direct = MR.resize(root, "TOWN_A", "bottom", "grow", 2, None, dialect=VANILLA)

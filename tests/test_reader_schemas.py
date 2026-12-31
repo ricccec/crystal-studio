@@ -464,6 +464,25 @@ def test_the_letter_on_a_shared_tile_follows_the_kinds_order() -> None:
 
 # --------------------------------------------------------------------------- refusals
 
+@expected_failure("a tree's text is no tab, whether or not it can be read")
+def test_the_text_kind_makes_no_tab() -> None:
+    kinds: tuple[EntityKind, ...] = (EntityKind.NPC, EntityKind.TEXT)
+    schemas: tuple[EntitySchema, ...] = tuple(
+        build_schema(kind, has_position=kind is EntityKind.NPC) for kind in kinds)
+    kind_tables: dict[EntityKind, object] = getattr(
+        importlib.import_module("crystal_studio.kinds"), "KIND_TABLES")
+    need(EntityKind.TEXT in kind_tables, "the text kind has no table yet")
+    words: Entity = build_entity(EntityKind.TEXT, text="Hi")
+    listed: FakeReads = FakeReads(schemas, {EntityKind.TEXT: [words]})
+    refused: FakeReads = FakeReads(schemas, refusals={EntityKind.TEXT: "no words"})
+    for fake in (listed, refused):
+        data: MapData = read_fake_map(fake)
+        need_equal(list_tab_names(data), ["NPCs"], "the tabs")
+    list_tab_titles: Callable[[tuple[EntitySchema, ...]], tuple[str, ...]] = getattr(
+        importlib.import_module("crystal_studio.kinds"), "list_tab_titles")
+    need_equal(list_tab_titles(schemas), ("NPCs", "Unreadable"), "the tab titles")
+
+
 def test_kinds_that_cannot_be_read_give_one_tab_saying_why() -> None:
     fake: FakeReads = build_every_kind()
     fake.refusals = {kind: f"the {kind} list does not parse" for kind in POSITIONED}
@@ -559,6 +578,7 @@ def test_the_session_offers_no_parses() -> None:
     need(not hasattr(Session, "parses"), "Session.parses is still there")
 
 
+@expected_failure("the tabs name what is selected as a selection")
 def test_the_panes_are_the_schemas_the_session_hands_out() -> None:
     from textual.widgets import TabPane
 
@@ -589,7 +609,8 @@ def test_the_panes_are_the_schemas_the_session_hands_out() -> None:
             assert wanted is not None, "the first NPC carries no ref"
             tabs.select(wanted)
             await pilot.pause()
-            selected: Ref | None = tabs.ref
+            need(hasattr(tabs, "selection"), "MapTabs.selection is not built yet")
+            selected: Ref | None = getattr(tabs, "selection").ref
             await app.action_quit()
             return panes, selected, wanted
 
