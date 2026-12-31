@@ -32,7 +32,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_sdk.contract import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import ActionError, Result
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 from pret_toolkit.shared.edits import Edit
 from pret_toolkit.asmedit import mapresize
 from pret_toolkit.asmedit.mapresize import MapShape, Standing
@@ -180,7 +181,7 @@ def follow_writer(dialect: type[FamilyResize], map_folder: str,
     return stamped()
 
 
-class ResizeMap(Action):
+class ResizeMap(RecordAction):
     """Growing or shrinking a map from an edge — the form half of the above.
 
     `e` on the Attributes tab changes what a map is *called*, and
@@ -207,13 +208,13 @@ class ResizeMap(Action):
     #: this one class serves both family trees and they answer differently.
     dialect = None
     FIELDS = (
-        Field("edge", "Edge", options=("top", "bottom", "left", "right"),
-              help="which side of the map to change"),
-        Field("mode", "Grow or shrink", options=("grow", "shrink"), default="grow"),
-        Field("blocks", "Blocks", kind="int", default="1",
-              help="how many blocks — a block is 2x2 tiles"),
-        Field("fill", "Fill block", default="",
-              help="block for new rows/columns (grow only); blank = the border block"),
+        RecordField("edge", "Edge", options=("top", "bottom", "left", "right"),
+                    help="which side of the map to change"),
+        RecordField("mode", "Grow or shrink", options=("grow", "shrink"), default="grow"),
+        RecordField("blocks", "Blocks", kind="int", default="1",
+                    help="how many blocks — a block is 2x2 tiles"),
+        RecordField("fill", "Fill block", default="",
+                    help="block for new rows/columns (grow only); blank = the border block"),
     )
 
     def __init__(self, map_const: str, **values: str) -> None:

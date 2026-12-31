@@ -11,9 +11,10 @@ parser. The rule is one convenient import away from being a comment.
 
 from .build import Build
 from .confirm import Confirm
-from .forms import Form, Picker
+from .forms import Form
 from .history import History
 from .lint import Findings
 from .opening import Notice, Question
+from .picker import Picker
 
 __all__ = ["Build", "Confirm", "Findings", "Form", "History", "Notice", "Picker", "Question"]

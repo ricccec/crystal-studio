@@ -27,7 +27,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_sdk.contract import ITEMS, ActionError, Field, Result
+from crystal_studio_sdk.contract import ITEMS, ActionError, Result
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.asmedit import blocks, fruittrees, regions
 from . import eventblock as eb
 from .entry import Entry
@@ -50,11 +51,11 @@ class AddFruittree(Entry):
     list_kind = "object"
 
     FIELDS = (
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("item", "Berry", choices=ITEMS, default="BERRY",
-              help="what the tree bears. Vanilla trees carry berries and "
-                   "apricorns; any item assembles."),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("item", "Berry", choices=ITEMS, default="BERRY",
+                    help="what the tree bears. Vanilla trees carry berries and "
+                         "apricorns; any item assembles."),
     )
 
     def describe(self) -> str:

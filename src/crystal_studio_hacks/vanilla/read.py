@@ -12,7 +12,7 @@ from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
 from crystal_studio_sdk.contract import ActionError
-from crystal_studio_sdk.record_entities import RecordEntityReads
+from crystal_studio_sdk.record_entities import RecordEntityReads, Sketchable
 from . import events, measures, metrics, swatches
 from . import catalog
 from .catalog import MAP_FOLDER, RoofColors, labels_by_const
@@ -145,7 +145,7 @@ class Reader(RecordEntityReads):
             swatches=self.read_swatches(m.tileset) if m else ())
 
     # -- what a form is sketching -------------------------------------------- #
-    def sketch(self, action: contract.Action) -> contract.Blocks | None:
+    def sketch(self, action: Sketchable) -> contract.Blocks | None:
         """A picture of what the new-map form would put on the grid.
 
         The form draws the *shape* — it is neutral code and a grid file is

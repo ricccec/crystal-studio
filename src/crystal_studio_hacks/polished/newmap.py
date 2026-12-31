@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
-from crystal_studio_sdk.contract import Field
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.placement import MINT, Placement
 from ..vanilla.newmap import BLOCKS, HEADER_SETS, FamilyNewMap
@@ -19,18 +19,18 @@ from ..vanilla.newmap import BLOCKS, HEADER_SETS, FamilyNewMap
 POLISHED_ENVIRONMENTS: tuple[str, ...] = (
     "TOWN", "ROUTE", "INDOOR", "CAVE", "ISOLATED", "GATE", "DUNGEON")
 
-POLISHED_FIELDS: tuple[Field, ...] = (
-    Field("tileset", "Tileset", choices=contract.TILESETS),
-    Field("environment", "Environment", options=POLISHED_ENVIRONMENTS,
-          default="INDOOR"),
-    Field("sign", "Location sign", choices=contract.SIGNS,
-          default="SIGN_BUILDING",
-          help="the plaque that slides in when you walk on — vanilla has none"),
-    Field("landmark", "Landmark", choices=contract.LANDMARKS,
-          help="no LANDMARK_ prefix in this tree — just OLIVINE_CITY"),
-    Field("music", "Music", choices=contract.MUSIC),
-    Field("phone", "Phone service", options=("0", "1"), default="0"),
-    Field("palette", "Palette", choices=contract.TIMES, default="PALETTE_AUTO"),
+POLISHED_FIELDS: tuple[RecordField, ...] = (
+    RecordField("tileset", "Tileset", choices=contract.TILESETS),
+    RecordField("environment", "Environment", options=POLISHED_ENVIRONMENTS,
+                default="INDOOR"),
+    RecordField("sign", "Location sign", choices=contract.SIGNS,
+                default="SIGN_BUILDING",
+                help="the plaque that slides in when you walk on — vanilla has none"),
+    RecordField("landmark", "Landmark", choices=contract.LANDMARKS,
+                help="no LANDMARK_ prefix in this tree — just OLIVINE_CITY"),
+    RecordField("music", "Music", choices=contract.MUSIC),
+    RecordField("phone", "Phone service", options=("0", "1"), default="0"),
+    RecordField("palette", "Palette", choices=contract.TIMES, default="PALETTE_AUTO"),
 )
 
 #: Unprefixed landmarks, and a location sign vanilla's `map` macro does not take
@@ -61,7 +61,7 @@ class PolishedNewMap(FamilyNewMap):
     """Polished's spellings of the family's new-map hooks."""
 
     @property
-    def header_fields(self) -> tuple[Field, ...]:
+    def header_fields(self) -> tuple[RecordField, ...]:
         return POLISHED_FIELDS
 
     @property

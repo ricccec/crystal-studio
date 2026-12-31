@@ -58,7 +58,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
-from crystal_studio_sdk.contract import Field
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.mapnew import NewMap
 from pret_toolkit.asmedit.mapresize import MapShape
@@ -85,19 +85,19 @@ VANILLA_ENVIRONMENTS = ("TOWN", "ROUTE", "INDOOR", "CAVE", "ENVIRONMENT_5",
 #: order is load-bearing twice over: it is what `header_line` joins, and a
 #: missing argument shifts every argument after it by one and still assembles.
 VANILLA_FIELDS = (
-    Field("tileset", "Tileset", choices=contract.TILESETS),
-    Field("environment", "Environment", options=VANILLA_ENVIRONMENTS,
-          default="INDOOR",
-          help="which collision and encounter rules the map lives under"),
-    Field("landmark", "Landmark", choices=contract.LANDMARKS,
-          help="its own, usually — or the town it sits inside"),
-    Field("music", "Music", choices=contract.MUSIC),
-    Field("phone", "Phone service", options=("FALSE", "TRUE"), default="FALSE",
-          help="TRUE prevents phone calls here"),
-    Field("palette", "Palette", choices=contract.TIMES, default="PALETTE_AUTO",
-          help="PALETTE_AUTO follows the clock; PALETTE_DARK is a cave"),
-    Field("fishgroup", "Fish group", choices=contract.FISHGROUPS,
-          default="FISHGROUP_NONE"),
+    RecordField("tileset", "Tileset", choices=contract.TILESETS),
+    RecordField("environment", "Environment", options=VANILLA_ENVIRONMENTS,
+                default="INDOOR",
+                help="which collision and encounter rules the map lives under"),
+    RecordField("landmark", "Landmark", choices=contract.LANDMARKS,
+                help="its own, usually — or the town it sits inside"),
+    RecordField("music", "Music", choices=contract.MUSIC),
+    RecordField("phone", "Phone service", options=("FALSE", "TRUE"), default="FALSE",
+                help="TRUE prevents phone calls here"),
+    RecordField("palette", "Palette", choices=contract.TIMES, default="PALETTE_AUTO",
+                help="PALETTE_AUTO follows the clock; PALETTE_DARK is a cave"),
+    RecordField("fishgroup", "Fish group", choices=contract.FISHGROUPS,
+                default="FISHGROUP_NONE"),
 )
 
 #: Where the `map` macro's named arguments get their constants — merged into
@@ -148,7 +148,7 @@ class FamilyNewMap:
         return MAP_FOLDER
 
     @property
-    def header_fields(self) -> tuple[Field, ...]:
+    def header_fields(self) -> tuple[RecordField, ...]:
         return VANILLA_FIELDS
 
     @property

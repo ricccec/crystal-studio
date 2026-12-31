@@ -32,7 +32,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from crystal_studio_sdk.contract import (CLASSES, FLAGS, MOVEMENTS, PALETTES, PARTIES,
-                               SPRITES, ActionError, Field, Result)
+                               SPRITES, ActionError, Result)
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.asmedit import blocks, flagalloc, regions, trainerroster
 from . import eventblock as eb
 from .entry import Entry
@@ -63,25 +64,25 @@ class AddTrainer(Entry):
     objtype = ""
 
     FIELDS = (
-        Field("cls", "Class", choices=CLASSES, default="",
-              help="an existing trainer class"),
-        Field("party", "Party", choices=PARTIES, depends=("cls",), default="",
-              help="an existing party of this class — making a new one is a "
-                   "different job, as it is in prism's own form"),
-        Field("sprite", "Sprite", choices=SPRITES, default="SPRITE_YOUNGSTER"),
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("movement", "Movement", choices=MOVEMENTS,
-              default="SPRITEMOVEDATA_STANDING_DOWN"),
-        Field("palette", "Palette", choices=PALETTES, default="PAL_NPC_RED"),
-        Field("sight", "Sight", kind="int", default="1",
-              help="tiles away they spot you; only a trainer object reads this"),
-        Field("flag", "Beaten flag", choices=FLAGS, default="",
-              help="blank and one is allocated. It is what stops them "
-                   "re-battling you the moment you turn around."),
-        Field("seen", "On spotting you", kind="lines"),
-        Field("defeated", "On losing", kind="lines"),
-        Field("after", "Afterwards", kind="lines"),
+        RecordField("cls", "Class", choices=CLASSES, default="",
+                    help="an existing trainer class"),
+        RecordField("party", "Party", choices=PARTIES, depends=("cls",), default="",
+                    help="an existing party of this class — making a new one is a "
+                         "different job, as it is in prism's own form"),
+        RecordField("sprite", "Sprite", choices=SPRITES, default="SPRITE_YOUNGSTER"),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("movement", "Movement", choices=MOVEMENTS,
+                    default="SPRITEMOVEDATA_STANDING_DOWN"),
+        RecordField("palette", "Palette", choices=PALETTES, default="PAL_NPC_RED"),
+        RecordField("sight", "Sight", kind="int", default="1",
+                    help="tiles away they spot you; only a trainer object reads this"),
+        RecordField("flag", "Beaten flag", choices=FLAGS, default="",
+                    help="blank and one is allocated. It is what stops them "
+                         "re-battling you the moment you turn around."),
+        RecordField("seen", "On spotting you", kind="lines"),
+        RecordField("defeated", "On losing", kind="lines"),
+        RecordField("after", "Afterwards", kind="lines"),
     )
 
     def describe(self) -> str:

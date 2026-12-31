@@ -33,8 +33,7 @@ three names that have to agree with each other — and it is vanilla's alone,
 because polished spells the same object as three extra `object_event`
 arguments with no block anywhere. That is declared in :data:`VANILLA_ONLY`
 rather than branched on, the same way the slot order is. Polished's own ball and
-hidden item — line-only, the item baked in — are the mirror of it, declared by
-the polished adapter.
+hidden item — line-only, the item baked in — mirror it in the polished adapter.
 
 **The trainer is the first adder that writes a block in *both* trees.** Its
 entry line is the small half; the content is a battle block plus the texts it
@@ -50,7 +49,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_sdk.contract import FACINGS, MAPS, ActionError, Field, Result
+from crystal_studio_sdk.contract import FACINGS, MAPS, ActionError, Result
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.asmedit import regions
 from . import eventblock as eb
 from .catalog import MAP_FOLDER
@@ -82,11 +82,11 @@ class AddWarp(_Entry):
     title = "Add a warp"
     list_kind = "warp"
     FIELDS = (
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("to_map", "To map", choices=MAPS, default=""),
-        Field("their_warp", "Their warp #", kind="int", default="1",
-              help="which warp on that map you come out of, counting from 1"),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("to_map", "To map", choices=MAPS, default=""),
+        RecordField("their_warp", "Their warp #", kind="int", default="1",
+                    help="which warp on that map you come out of, counting from 1"),
     )
 
     def describe(self) -> str:
@@ -116,12 +116,12 @@ class AddTrigger(_Entry):
     title = "Add a trigger"
     list_kind = "coord"
     FIELDS = (
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("scene", "Scene", default="0",
-              help="the SCENE_* this map must be in for the trigger to fire"),
-        Field("script", "Runs", default="",
-              help="a label already in this file"),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("scene", "Scene", default="0",
+                    help="the SCENE_* this map must be in for the trigger to fire"),
+        RecordField("script", "Runs", default="",
+                    help="a label already in this file"),
     )
 
     def describe(self) -> str:
@@ -153,12 +153,12 @@ class AddSignpost(_Entry):
     title = "Add a signpost"
     list_kind = "bg"
     FIELDS = (
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("kind", "Kind", choices=FACINGS, default="BGEVENT_READ",
-              help="which sides it reads from, and what it reads"),
-        Field("points_at", "Points at", default="",
-              help="a label already in this file"),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("kind", "Kind", choices=FACINGS, default="BGEVENT_READ",
+                    help="which sides it reads from, and what it reads"),
+        RecordField("points_at", "Points at", default="",
+                    help="a label already in this file"),
     )
 
     def describe(self) -> str:
@@ -201,12 +201,12 @@ class AddNpc(_Entry):
     title = "Add an NPC"
     list_kind = "object"
 
-    _CONST = Field("const", "Name", default="",
-                   help="the object_const_def name scripts will address it by; "
-                        "blank appends it unnamed")
+    _CONST = RecordField("const", "Name", default="",
+                         help="the object_const_def name scripts will address it by; "
+                              "blank appends it unnamed")
 
     @classmethod
-    def fields_for(cls, values: dict[str, str]) -> tuple[Field, ...]:
+    def fields_for(cls, values: dict[str, str]) -> tuple[RecordField, ...]:
         return (cls._CONST,) + tuple(
             OBJECT_FIELDS[s] for s in cls.shape.slots if s in OBJECT_FIELDS)
 
@@ -248,7 +248,7 @@ class _Edit(_Entry):
     """
 
     #: Which entry, carried from the row you pointed at and never from a box.
-    FIXED = (Field("index", "Entry", kind="fixed"),)
+    FIXED = (RecordField("index", "Entry", kind="fixed"),)
 
     def _target(self, block: eb.EventBlock) -> int:
         index = self.integer("index")
@@ -315,11 +315,11 @@ class EditSignpost(_Edit):
     title = "Edit a signpost"
     list_kind = "bg"
 
-    _EXTRA = Field("extra", "Std argument", default="",
-                   help="what this BGEVENT_JUMPSTD is about — a grotto id")
+    _EXTRA = RecordField("extra", "Std argument", default="",
+                         help="what this BGEVENT_JUMPSTD is about — a grotto id")
 
     @classmethod
-    def fields_for(cls, values: dict[str, str]) -> tuple[Field, ...]:
+    def fields_for(cls, values: dict[str, str]) -> tuple[RecordField, ...]:
         base = cls.FIXED + AddSignpost.FIELDS
         return base + (cls._EXTRA,) if values.get("extra") else base
 
@@ -348,7 +348,7 @@ class EditObject(_Edit):
     list_kind = "object"
 
     @classmethod
-    def fields_for(cls, values: dict[str, str]) -> tuple[Field, ...]:
+    def fields_for(cls, values: dict[str, str]) -> tuple[RecordField, ...]:
         return cls.FIXED + tuple(
             OBJECT_FIELDS[s] for s in cls.shape.slots if s in OBJECT_FIELDS)
 

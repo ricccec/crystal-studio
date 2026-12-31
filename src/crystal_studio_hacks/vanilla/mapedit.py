@@ -39,7 +39,8 @@ import difflib
 from pathlib import Path
 
 from pret_toolkit.shared.constants import ConstSet, read_set
-from crystal_studio_sdk.contract import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import ActionError, Result
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 from pret_toolkit.asmedit.editvocab import Change, EditError, same
 from pret_toolkit.asmedit.macroline import find_macro_args, splice_macro_args
 from .newmap import FamilyNewMap
@@ -159,13 +160,13 @@ def _args_of(root: Path, rel: str, macro: str, label: str) -> list[str] | None:
 #: The two rows that name the map without letting you retype it, and the one
 #: editable field that lives in the second file. The `map` arguments in between
 #: are the dialect's own — `editmap_for` splices them in.
-_LABEL = Field("label", "Map", kind="fixed")
-_CONST = Field("const", "Constant", kind="fixed")
-_BORDER = Field("border_block", "Border block",
-                help="the block drawn outside the map's edge")
+_LABEL = RecordField("label", "Map", kind="fixed")
+_CONST = RecordField("const", "Constant", kind="fixed")
+_BORDER = RecordField("border_block", "Border block",
+                      help="the block drawn outside the map's edge")
 
 
-class FamilyEditMap(Action):
+class FamilyEditMap(RecordAction):
     """`e` on the Attributes tab, for a vanilla or polished map. Stamped with its
     tree's `map` arguments by :func:`editmap_for`, the same way `newmap_for`
     stamps the new-map form — a form is built as `action(map_const, **values)`,

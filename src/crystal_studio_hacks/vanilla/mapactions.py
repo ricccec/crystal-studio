@@ -19,21 +19,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_sdk.contract import (DIRECTIONS, MAPS, Action, ActionError, Field,
-                               Result)
+from crystal_studio_sdk.contract import (DIRECTIONS, MAPS, ActionError, Result)
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 from . import connections
 
 
-class FamilyConnect(Action):
+class FamilyConnect(RecordAction):
     """Wire a neighbour onto one side of this map, both directions written."""
     name = "connect"
     title = "Connect a neighbouring map"
     FIELDS = (
-        Field("b", "Neighbour", choices=MAPS, help="the map on the other side"),
-        Field("direction", "Direction", choices=DIRECTIONS,
-              help="which side of THIS map the neighbour sits on"),
-        Field("offset", "Offset", kind="int", default="0",
-              help="how far the neighbour slides along the shared edge, in blocks"),
+        RecordField("b", "Neighbour", choices=MAPS, help="the map on the other side"),
+        RecordField("direction", "Direction", choices=DIRECTIONS,
+                    help="which side of THIS map the neighbour sits on"),
+        RecordField("offset", "Offset", kind="int", default="0",
+                    help="how far the neighbour slides along the shared edge, in blocks"),
     )
 
     def __init__(self, a: str, **values: str) -> None:
@@ -55,7 +55,7 @@ class FamilyConnect(Action):
                       [] if edit.changed else ["already connected — nothing to do"])
 
 
-class FamilyDisconnect(Action):
+class FamilyDisconnect(RecordAction):
     """Remove one side of this map's connection, and the neighbour's side of it.
 
     Built by the write adapter's `deletion`, not offered as an adder — you point
@@ -63,7 +63,7 @@ class FamilyDisconnect(Action):
     carried across rather than typed."""
     name = "disconnect"
     title = "Remove a connection"
-    FIELDS = (Field("direction", "Direction", kind="fixed"),)
+    FIELDS = (RecordField("direction", "Direction", kind="fixed"),)
 
     def __init__(self, a: str, **values: str) -> None:
         super().__init__(**values)

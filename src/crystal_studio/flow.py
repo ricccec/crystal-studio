@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from rich.text import Text
 
-from crystal_studio_sdk.contract import Action
+from crystal_studio_sdk.record_entities import RecordAction
 from .grid import MapGrid
 from .maplist import MapList
 from .screens import Confirm, Findings, Form, History, Picker
@@ -35,7 +35,7 @@ from .tabs import MapTabs
 class Flow:
     """Opening a form, agreeing to a preview, and putting the result on screen."""
 
-    def _open(self, action: type[Action], **values: str) -> None:
+    def _open(self, action: type[RecordAction], **values: str) -> None:
         grid = self.query_one("#grid", MapGrid)
         cursor = grid.cursor if grid.view is not None else None
         self.push_screen(

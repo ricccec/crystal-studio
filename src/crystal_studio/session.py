@@ -44,7 +44,7 @@ from pret_toolkit.shared.edits import StaleEdit
 import crystal_studio_sdk.contract as contract
 from . import prefs, reader, undo
 from .adapterchoice import mount_chosen
-from crystal_studio_sdk.contract import Action
+from crystal_studio_sdk.record_entities import RecordAction
 # The answers' shapes and the refusals, re-exported: whatever wants a `MapData`
 # wants it *from the session*, the only thing that can hand it one, and the files
 # these are split over are a matter of size, not a boundary.
@@ -227,7 +227,7 @@ class Session:
         """
         return reader.read_map(self.hack.reads, label)
 
-    def sketch(self, action: Action) -> MapGeometry | None:
+    def sketch(self, action: RecordAction) -> MapGeometry | None:
         """A picture of what an action would put on the grid, before it exists —
         see :func:`.reader.sketch`. Not gated on :meth:`_fresh`: the form calls this
         on every keystroke, and it draws rather than writes."""
@@ -245,14 +245,14 @@ class Session:
         self._writable()
         return self.hack.writes.choices(kind, self._map_consts, values)
 
-    def follows(self, action: type[Action], changed: str,
+    def follows(self, action: type[RecordAction], changed: str,
                 values: dict[str, str]) -> dict[str, str]:
         """What the form should fill in for itself, now one field has changed — a
         trainer class knows what it usually wears."""
         self._writable()
         return self.hack.writes.follows(action, changed, values)
 
-    def form(self, name: str) -> type[Action] | None:
+    def form(self, name: str) -> type[RecordAction] | None:
         """The app-level forms — the ones not reached by pointing at a row:
         "newmap" is `a`, "resize" is `s`, "reword" is picking a text under `t`.
         None when this tree's write adapter doesn't write one, or there is no
@@ -282,7 +282,7 @@ class Session:
         return tuple(m.const for m in self.maps)
 
     # -- what a selected row can do ------------------------------------------- #
-    def adders(self, kind: str) -> tuple[type[Action], ...]:
+    def adders(self, kind: str) -> tuple[type[RecordAction], ...]:
         """What the dim "Add new…" row at the foot of a tab opens.
 
         Keyed by the word the tab carries in `Tab.adds`, so the view knows that a
@@ -296,7 +296,7 @@ class Session:
             return ()
         return self.hack.writes.adders(kind)
 
-    def deletion(self, label: str, const: str, ref: contract.Ref) -> Action:
+    def deletion(self, label: str, const: str, ref: contract.Ref) -> RecordAction:
         """The action `d` would run on this row — the write adapter's answer.
 
         Raises :class:`SessionError` for the things that cannot be deleted, and
@@ -310,7 +310,7 @@ class Session:
             raise SessionError(str(exc)) from exc
 
     def editor(self, label: str, const: str,
-               ref: contract.Ref) -> tuple[type[Action], dict[str, str], dict[str, str]]:
+               ref: contract.Ref) -> tuple[type[RecordAction], dict[str, str], dict[str, str]]:
         """The form `e` would open on this row, filled in with what is there.
 
         The mirror of :meth:`deletion`, and like it, it refuses by *explaining* —
@@ -410,7 +410,7 @@ class Session:
         return undo.mutations(self.root, self.history)
 
     # -- changing things ----------------------------------------------------- #
-    def preview(self, action: Action) -> Preview:
+    def preview(self, action: RecordAction) -> Preview:
         """Build the edits without writing them.
 
         Raises :class:`StaleWorld` if the repo moved since we read it — because an
@@ -457,7 +457,7 @@ class Session:
                               if d.key() not in before]
         return applied
 
-    def act(self, action: Action) -> Applied:
+    def act(self, action: RecordAction) -> Applied:
         """preview + apply, for callers that don't want to look first."""
         return self.apply(self.preview(action))
 

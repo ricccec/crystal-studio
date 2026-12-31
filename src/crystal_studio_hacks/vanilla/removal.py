@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import cast
 
 import crystal_studio_sdk.contract as contract
-from crystal_studio_sdk.contract import Action, ActionError, Ref, Refused, Result
+from crystal_studio_sdk.contract import ActionError, Ref, Refused, Result
+from crystal_studio_sdk.record_entities import RecordAction
 from pret_toolkit.asmedit import warpdel
 from pret_toolkit.asmedit.warpdel import DeadDoor, WarpGrammar, WarpMacro
 from .catalog import MAP_FOLDER
@@ -112,7 +113,7 @@ def delete_warp(root: Path, label: str, map_const: str, index: int,
                                where=f"({y}, {x})" if y else "")
 
 
-class RemoveWarp(Action):
+class RemoveWarp(RecordAction):
     """A warp is the one deletion whose blast radius is not one map file.
 
     Its destination is a *position* in the destination map's warp list, so
@@ -150,7 +151,7 @@ class RemoveWarp(Action):
         return Result(d.summary, d.changes, d.warnings)
 
 
-class Remove(Action):
+class Remove(RecordAction):
     """Take one entry out of a map — the family's other write today.
 
     `name`/`kind`+`index` say **which** entry, and the rest only says what to

@@ -31,9 +31,8 @@ than writing something plausible:
 * a block with no closing macro, which nothing in either tree actually is — it is
   refused so the writer never has to invent a terminator.
 
-Re-deriving the split for the spliced ones is possible and is not attempted: it
-would mean deciding where in your new sentence the buffer goes, which is a
-question only you can answer and the form has no way to ask.
+Re-deriving the split for the spliced ones is not attempted: where the buffer
+goes in your new sentence is a question only you can answer.
 """
 
 from __future__ import annotations
@@ -41,7 +40,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from pret_toolkit.shared.edits import Edit
-from crystal_studio_sdk.contract import Action, ActionError, Field, Result
+from crystal_studio_sdk.contract import ActionError, Result
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 from . import box, dialogue
 from .box import Box
 from .catalog import MAP_FOLDER, labels_by_const
@@ -318,7 +318,7 @@ def _clobbering(block: Block, bx: Box) -> set[int]:
     return out
 
 
-class EditText(Action):
+class EditText(RecordAction):
     """Reword a text block that is already in the game.
 
     Reached by *picking one* — `t` on a map, or `e` on a row whose object says
@@ -330,8 +330,8 @@ class EditText(Action):
     title = "Edit dialogue"
     map_folder = MAP_FOLDER
     FIELDS = (
-        Field("label", "Text block", kind="fixed"),
-        Field("text", "What it says", kind="lines"),
+        RecordField("label", "Text block", kind="fixed"),
+        RecordField("text", "What it says", kind="lines"),
     )
 
     def __init__(self, map_const: str, **values: str) -> None:

@@ -22,7 +22,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crystal_studio_sdk.contract import FLAGS, ITEMS, ActionError, Field, Result
+from crystal_studio_sdk.contract import FLAGS, ITEMS, ActionError, Result
+from crystal_studio_sdk.record_entities import RecordField
 from pret_toolkit.asmedit import blocks, flagalloc, regions
 from . import eventblock as eb
 from .entry import Entry
@@ -59,12 +60,12 @@ class AddHiddenitem(Entry):
     list_kind = "bg"
 
     FIELDS = (
-        Field("y", "Y", kind="int"),
-        Field("x", "X", kind="int"),
-        Field("item", "Item", choices=ITEMS, default="POTION"),
-        Field("flag", "Event flag", choices=FLAGS, default="",
-              help="blank and one is allocated. It is what remembers you found "
-                   "it — a hidden item without one is found again every visit."),
+        RecordField("y", "Y", kind="int"),
+        RecordField("x", "X", kind="int"),
+        RecordField("item", "Item", choices=ITEMS, default="POTION"),
+        RecordField("flag", "Event flag", choices=FLAGS, default="",
+                    help="blank and one is allocated. It is what remembers you found "
+                         "it — a hidden item without one is found again every visit."),
     )
 
     def describe(self) -> str:

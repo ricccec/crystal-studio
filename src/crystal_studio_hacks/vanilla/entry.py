@@ -14,8 +14,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
-from crystal_studio_sdk.contract import (FLAGS, MOVEMENTS, PALETTES, SPRITES, Action,
-                               ActionError, Field, Result)
+from crystal_studio_sdk.contract import (FLAGS, MOVEMENTS, PALETTES, SPRITES,
+                               ActionError, Result)
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 from . import eventblock as eb
 from .catalog import MAP_FOLDER, labels_by_const
 from .shapes import VANILLA_LAYOUT, VANILLA_OBJECT
@@ -24,33 +25,33 @@ from .shapes import VANILLA_LAYOUT, VANILLA_OBJECT
 #: The boxes an `object_event` slot gets, by slot name. Built into a form in
 #: the dialect's own order, so neither tree is offered the other's columns —
 #: a `time` box on vanilla would write a valid number into an hour limit.
-OBJECT_FIELDS: dict[str, Field] = {
-    "y": Field("y", "Y", kind="int"),
-    "x": Field("x", "X", kind="int"),
-    "sprite": Field("sprite", "Sprite", choices=SPRITES, default="SPRITE_GRAMPS"),
-    "movement": Field("movement", "Movement", choices=MOVEMENTS,
-                      default="SPRITEMOVEDATA_STANDING_DOWN"),
-    "radius_y": Field("radius_y", "Radius Y", kind="int", default="0",
-                      help="tiles it wanders up and down; 0 stays put"),
-    "radius_x": Field("radius_x", "Radius X", kind="int", default="0"),
-    "h1": Field("h1", "From hour", kind="int", default="-1",
-                help="-1, -1 means always. Otherwise 0-23."),
-    "h2": Field("h2", "To hour", kind="int", default="-1"),
-    "time": Field("time", "Time of day", default="-1",
-                  help="-1 is always; else MORN, DAY and/or NITE"),
-    "palette": Field("palette", "Palette", choices=PALETTES,
-                     default="PAL_NPC_RED"),
-    "type": Field("type", "Type", default="OBJECTTYPE_SCRIPT",
-                  help="what the engine does when you press A on it"),
-    "sight": Field("sight", "Sight", kind="int", default="0",
-                   help="only OBJECTTYPE_TRAINER reads this"),
-    "script": Field("script", "Points at", default="",
-                    help="a label already in this file — this form writes the "
-                         "line, not the block it names"),
-    "flag": Field("flag", "Event flag", choices=FLAGS, default="-1",
-                  help="-1 is always there; a flag gates them on it"),
+OBJECT_FIELDS: dict[str, RecordField] = {
+    "y": RecordField("y", "Y", kind="int"),
+    "x": RecordField("x", "X", kind="int"),
+    "sprite": RecordField("sprite", "Sprite", choices=SPRITES, default="SPRITE_GRAMPS"),
+    "movement": RecordField("movement", "Movement", choices=MOVEMENTS,
+                            default="SPRITEMOVEDATA_STANDING_DOWN"),
+    "radius_y": RecordField("radius_y", "Radius Y", kind="int", default="0",
+                            help="tiles it wanders up and down; 0 stays put"),
+    "radius_x": RecordField("radius_x", "Radius X", kind="int", default="0"),
+    "h1": RecordField("h1", "From hour", kind="int", default="-1",
+                      help="-1, -1 means always. Otherwise 0-23."),
+    "h2": RecordField("h2", "To hour", kind="int", default="-1"),
+    "time": RecordField("time", "Time of day", default="-1",
+                        help="-1 is always; else MORN, DAY and/or NITE"),
+    "palette": RecordField("palette", "Palette", choices=PALETTES,
+                           default="PAL_NPC_RED"),
+    "type": RecordField("type", "Type", default="OBJECTTYPE_SCRIPT",
+                        help="what the engine does when you press A on it"),
+    "sight": RecordField("sight", "Sight", kind="int", default="0",
+                         help="only OBJECTTYPE_TRAINER reads this"),
+    "script": RecordField("script", "Points at", default="",
+                          help="a label already in this file — this form writes the "
+                               "line, not the block it names"),
+    "flag": RecordField("flag", "Event flag", choices=FLAGS, default="-1",
+                        help="-1 is always there; a flag gates them on it"),
 }
-class Entry(Action):
+class Entry(RecordAction):
     """One line in one of the four lists, on the map you are looking at.
 
     The two dialect forks arrive as class attributes rather than as arguments,

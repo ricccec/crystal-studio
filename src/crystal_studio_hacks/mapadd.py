@@ -47,29 +47,30 @@ import crystal_studio_sdk.contract as contract
 from pret_toolkit.asmedit import mapnew
 from pret_toolkit.asmedit.placement import Placement
 from crystal_studio_sdk.contract import (BLOCK_SECTIONS, BLOCKS, GROUPS, SCRIPT_SECTIONS,
-                        Action, ActionError, Field, Result)
+                        ActionError, Result)
+from crystal_studio_sdk.record_entities import RecordAction, RecordField
 
 #: The blobs a family map places, and the field and choice-kind each one gets.
 _PLACES = {"script": ("script_section", "Script section", SCRIPT_SECTIONS),
            "blocks": ("blocks_section", "Blocks section", BLOCK_SECTIONS)}
 
 _BASE = (
-    Field("label", "Label", help="CamelCase — its asm labels, its .blk, its "
-                                 "section"),
-    Field("const", "Map id", help="SCREAMING_SNAKE — the MAP_ enum and the "
-                                  "dimensions"),
-    Field("group", "Group", kind="int", default="1", choices=GROUPS,
-          help="an existing group; making a new one is not this tool's job"),
-    Field("height", "Height", kind="int", help="in blocks — a block is 2x2 tiles"),
-    Field("width", "Width", kind="int"),
-    Field("blk", "Blocks", choices=BLOCKS,
-          help="the grid you drew — it must be exactly height x width bytes"),
-    Field("border_block", "Border block", default="0",
-          help="the block the world is made of past the edge"),
+    RecordField("label", "Label", help="CamelCase — its asm labels, its .blk, its "
+                                       "section"),
+    RecordField("const", "Map id", help="SCREAMING_SNAKE — the MAP_ enum and the "
+                                        "dimensions"),
+    RecordField("group", "Group", kind="int", default="1", choices=GROUPS,
+                help="an existing group; making a new one is not this tool's job"),
+    RecordField("height", "Height", kind="int", help="in blocks — a block is 2x2 tiles"),
+    RecordField("width", "Width", kind="int"),
+    RecordField("blk", "Blocks", choices=BLOCKS,
+                help="the grid you drew — it must be exactly height x width bytes"),
+    RecordField("border_block", "Border block", default="0",
+                help="the block the world is made of past the edge"),
 )
 
 
-class AddMap(Action):
+class AddMap(RecordAction):
     name = "newmap"
     title = "Add a new map"
     sketches = True
@@ -77,7 +78,7 @@ class AddMap(Action):
     #: gives: a form is built as `action(map_const, **values)` and there is no
     #: third seat. Stamped by :func:`newmap_for`.
     dialect = None
-    FIELDS: tuple[Field, ...] = _BASE
+    FIELDS: tuple[RecordField, ...] = _BASE
 
     def __init__(self, map_const: str = "", **values: str) -> None:
         # The map you were looking at when you pressed the key. A new map has
@@ -140,7 +141,7 @@ class AddMap(Action):
         return Result(change.summary, change.changes, change.notes)
 
 
-def newmap_for(dialect, tag: str, header_fields: tuple[Field, ...],
+def newmap_for(dialect: mapnew.Dialect, tag: str, header_fields: tuple[RecordField, ...],
                asks: tuple[str, ...]) -> type[AddMap]:
     """This form, bound to one tree.
 
@@ -149,8 +150,8 @@ def newmap_for(dialect, tag: str, header_fields: tuple[Field, ...],
     adapter is the only thing entitled to know them. `asks` names the blobs
     whose placement is a question; the rest are mints and get no field.
     """
-    places = tuple(Field(field, label, choices=kind,
-                         help="which SECTION it is appended into")
+    places = tuple(RecordField(field, label, choices=kind,
+                               help="which SECTION it is appended into")
                    for blob, (field, label, kind) in _PLACES.items()
                    if blob in asks)
     return type(f"{tag}AddMap", (AddMap,),

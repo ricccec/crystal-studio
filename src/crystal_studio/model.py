@@ -19,7 +19,8 @@ from pret_toolkit.shared import coords
 from pret_toolkit.shared.edits import Edit
 import crystal_studio_sdk.contract as contract
 from . import tables
-from crystal_studio_sdk.contract import Action, Result
+from crystal_studio_sdk.contract import Result
+from crystal_studio_sdk.record_entities import RecordAction
 
 @dataclass(frozen=True)
 class MapRef:
@@ -128,7 +129,7 @@ class Preview:
     Holds the actual edits, so applying it writes exactly what was shown rather
     than re-deriving something that might differ.
     """
-    action: Action
+    action: RecordAction
     result: Result
 
     @property
