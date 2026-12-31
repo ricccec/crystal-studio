@@ -23,6 +23,7 @@ from . import newmap
 from .catalog import MAP_FOLDER
 from .entry import Entry
 from .eventblock import TAIL_ANCHOR, EventBlock, parse_map
+from .openform import VanillaOpenForms
 from .removal import WARPS, Remove, RemoveWarp, resolve, shown_coords
 from .shapes import VANILLA_LAYOUT, VANILLA_OBJECT, ObjectShape
 
@@ -64,7 +65,7 @@ CHOICES = {
     **newmap.HEADER_SETS,
 }
 
-class Writer:
+class Writer(VanillaOpenForms):
     """The family's write adapter — what `hacks.mount` hands `Session` as
     ``Hack.writes`` for a vanilla or polished tree. A derived tree subclasses
     this and answers the forks below; every method here calls them, so an
@@ -276,7 +277,6 @@ class Writer:
     # -- what a selected row can do ------------------------------------------- #
     def deletion(self, label: str, const: str, ref: Ref) -> Any:
         """The action `d` would run on this row — or the reason there isn't one."""
-        from crystal_studio_sdk.contract import Refused
         if ref.what == "map":
             raise Refused("deleting a whole map is not something this does.")
         if ref.what == "connection":

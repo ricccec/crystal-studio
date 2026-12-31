@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import MapLabel, TextRef
 from pret_toolkit.shared.constants import ConstSet
 from pret_toolkit.asmedit.warpdel import BlindTable, WarpGrammar, WarpMacro
 from pret_toolkit.asmedit import regions
@@ -22,7 +23,7 @@ from ..vanilla.write import CHOICES
 from . import newmap
 from . import read as polished_read
 from .actions import POLISHED_EXTRA, POLISHED_LAYOUT, POLISHED_OBJECT
-from .events import HEAD_ANCHOR
+from .events import HEAD_ANCHOR, texts
 
 #: Polished's, which forks the macro set as it forks everything else: it adds
 #: `digmod` (Dig's exit, two uses), and it keeps hidden-grotto return warps in
@@ -100,3 +101,7 @@ class Writer(vanilla_write.Writer):
     @property
     def newmap_dialect(self) -> FamilyNewMap:
         return newmap.POLISHED
+
+    def list_texts(self, label: MapLabel) -> list[TextRef]:
+        path: Path = self.root / self.locate_map_file(label)
+        return texts(path)

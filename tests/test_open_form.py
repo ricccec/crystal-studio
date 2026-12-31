@@ -10,12 +10,10 @@ Every row of every map is edited, deleted and reworded, in worker processes. Com
 warp's deletion reads every map file, so only a sample of warps has its edits computed; every
 other warp is compared up to the sentence that describes the deletion.
 
-A test marked `expected_failure` must fail on its own assertion, and one that passes while
-still marked fails the file. A tree that is missing, refused or not built fails every test
+A tree that is missing, refused or not built fails every test
 that asks it.
 
     PYTHONDONTWRITEBYTECODE=1 python tests/test_open_form.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_open_form.py --runxfail
 """
 
 from __future__ import annotations
@@ -46,7 +44,6 @@ TestFn = Callable[[], None]
 ShownFields = list[tuple[str, str, str]]
 #: The word the adders are asked for, and what is typed over the defaults.
 AddCase = tuple[str, dict[str, str]]
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 #: Adapter name -> the folder of the checkout it reads.
 TREES: dict[str, str] = {"vanilla": "pokecrystal", "polished": "polishedcrystal"}
@@ -92,15 +89,8 @@ NEW_MAP_HEADER: dict[str, dict[str, str]] = {
 
 
 class TreeUnavailable(Exception):
-    """A tree that is missing, refused or not built. Not an assertion, so a marked test
-    on such a tree still fails the file."""
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
+    """A tree that is missing, refused or not built. Not an assertion, so it is told
+    apart from an answer that is wrong."""
 
 
 def need(condition: bool, message: str) -> None:
@@ -426,13 +416,11 @@ def need_same_answers(name: str, judge_row: Callable[[str, Row], Verdict],
 
 # --------------------------------------------------------------------------- every row
 
-@expected_failure("the write protocol asks for a form by intent")
 def test_the_contract_s_writes_asks_for_a_form_by_intent() -> None:
     asked: list[str] = conformance.protocol_methods(contract.Writes)
     need("open_form" in asked, f"Writes asks {asked}, with no open_form")
 
 
-@expected_failure("an edit by intent opens and writes as the editor does, on every row")
 def test_editing_every_row_gives_what_the_editor_gives() -> None:
     for name in TREES:
         open_tree_for_intents(name)
@@ -441,8 +429,6 @@ def test_editing_every_row_gives_what_the_editor_gives() -> None:
                           ("npc", "trainer", "prop", "warp", "sign", "trigger", "map"))
 
 
-@expected_failure("a deletion by intent refuses and writes as the deletion "
-                  "does, on every row")
 def test_deleting_every_row_gives_what_the_deletion_gives() -> None:
     for name in TREES:
         open_tree_for_intents(name)
@@ -453,7 +439,6 @@ def test_deleting_every_row_gives_what_the_deletion_gives() -> None:
                            "connection"))
 
 
-@expected_failure("a text edited by intent is reworded as the reword form does it")
 def test_rewording_every_text_gives_what_the_reword_form_gives() -> None:
     for name in TREES:
         open_tree_for_intents(name)
@@ -502,7 +487,6 @@ def need_same_form(tree: Tree, form: Any, action: Any, values: dict[str, str],
     need_same_choices(tree, form, action, values, {}, what)
 
 
-@expected_failure("an add by intent offers and writes what the kind's adder does")
 def test_adding_each_kind_gives_what_its_adder_gives() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -531,7 +515,6 @@ def build_new_map_values(tree: Tree, scratch: Path) -> dict[str, str]:
             **NEW_MAP_HEADER[tree.name]}
 
 
-@expected_failure("a map added by intent writes what the new map form writes")
 def test_adding_a_map_gives_what_the_new_map_form_gives() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -548,7 +531,6 @@ def test_adding_a_map_gives_what_the_new_map_form_gives() -> None:
             need_same_form(tree, form, action, values, f"{name}: adding a map")
 
 
-@expected_failure("a resize by intent writes what the resize form writes")
 def test_resizing_a_map_gives_what_the_resize_form_gives() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -592,7 +574,6 @@ def build_single_kind_fields(tree: Tree, kind: str) -> list[tuple[object, ...]]:
             for r in action.fields_for({})]
 
 
-@expected_failure("the several object adders are one form")
 def test_adding_an_object_opens_one_form_titled_add_an_object() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -601,7 +582,6 @@ def test_adding_an_object_opens_one_form_titled_add_an_object() -> None:
                    f"{name}: the title and whether it sketches")
 
 
-@expected_failure("the object form opens on a Kind box of the adders' names")
 def test_the_object_form_opens_on_a_kind_box_holding_every_adder() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -614,7 +594,6 @@ def test_the_object_form_opens_on_a_kind_box_holding_every_adder() -> None:
         need_equal(offered, list(kinds), f"{name}: the kinds offered")
 
 
-@expected_failure("the Kind box decides the other fields and their choices")
 def test_the_object_form_shows_the_chosen_kind_s_fields() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -630,7 +609,6 @@ def test_the_object_form_shows_the_chosen_kind_s_fields() -> None:
             need_same_choices(tree, form, action, {}, {"kind": kind}, f"{name}: {kind}")
 
 
-@expected_failure("the object form adds the chosen kind")
 def test_the_object_form_submits_the_chosen_kind() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -642,7 +620,6 @@ def test_the_object_form_submits_the_chosen_kind() -> None:
                              {"kind": kind}, f"{name}: adding an object of kind {kind}")
 
 
-@expected_failure("a half-typed kind shows the first kind's fields")
 def test_a_kind_that_is_not_one_shows_the_first_kind_s_fields() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -654,7 +631,6 @@ def test_a_kind_that_is_not_one_shows_the_first_kind_s_fields() -> None:
             need_equal(shown[1:], first, f"{name}: the fields after Kind for {typed!r}")
 
 
-@expected_failure("a half-typed kind is refused on submit")
 def test_submitting_a_kind_that_is_not_one_is_refused() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -670,7 +646,6 @@ def test_submitting_a_kind_that_is_not_one_is_refused() -> None:
                                  f"{submitted.describe_change()!r}")
 
 
-@expected_failure("a change of kind suggests that kind's item")
 def test_a_change_of_kind_suggests_the_item_of_the_new_kind() -> None:
     for name, kinds in OBJECT_KINDS.items():
         tree: Tree = open_tree_for_intents(name)
@@ -713,7 +688,6 @@ def open_derived_object_form(tree: Tree) -> Any:
     return writer.open_form(intent)
 
 
-@expected_failure("a field of the object form offers the chosen kind's choices")
 def test_the_object_form_offers_the_choices_of_the_chosen_kind() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -723,7 +697,6 @@ def test_the_object_form_offers_the_choices_of_the_chosen_kind() -> None:
                               f"{name}: {action.name}")
 
 
-@expected_failure("a change of another field suggests what the chosen kind follows")
 def test_a_change_of_another_field_suggests_what_the_chosen_kind_follows() -> None:
     for name in TREES:
         tree: Tree = open_tree_for_intents(name)
@@ -738,40 +711,29 @@ def test_a_change_of_another_field_suggests_what_the_chosen_kind_follows() -> No
 # --------------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     unexpected: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
+            print(f"  FAIL {name}: {exc}")
+            unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
     return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)
