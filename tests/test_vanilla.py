@@ -17,6 +17,7 @@ import sys
 from collections import Counter
 import tempfile
 from pathlib import Path
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -26,6 +27,7 @@ from pret_toolkit.shared.coords import Tile  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
 from pret_toolkit.asmedit.warpdel import WarpGrammar  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
+from crystal_studio_sdk.record_entities import RecordAction  # noqa: E402
 from crystal_studio import reader  # noqa: E402
 from crystal_studio.session import Applied, Preview, Session, SessionError  # noqa: E402
 
@@ -705,7 +707,7 @@ _TEN_LINES = "".join(f"line {n}\n" for n in range(1, 11))
 
 
 def _build_preview(edits: list[Edit]) -> Preview:
-    action: contract.Action = contract.Action()
+    action: RecordAction = RecordAction()
     result: contract.Result = contract.Result("write the given edits", edits)
     return Preview(action, result)
 
@@ -1139,7 +1141,7 @@ def test_editing_round_trips(root: Path, name: str, anchor: str, shape) -> None:
 def test_every_form_names_its_fields() -> None:
     """Building an action and running it never asks for its fields; only
     opening its form does. So ask every registered form, in both dialects."""
-    from crystal_studio_sdk.contract import Field
+    from crystal_studio_sdk.record_entities import RecordField
     from crystal_studio_hacks.vanilla import actions as fa
     from crystal_studio_hacks.polished import actions as pa
     print("\nevery registered form can say what its fields are")
@@ -1149,13 +1151,13 @@ def test_every_form_names_its_fields() -> None:
           for group in adders.values() for form in group)]
     for form in forms:
         try:
-            fields = form.fields_for({})
+            fields: tuple[RecordField, ...] = cast(Any, form).fields_for({})
         except Exception as exc:                              # noqa: BLE001
             check(f"{form.__name__} has fields", False,
                   f"{type(exc).__name__}: {exc}")
             continue
         check(f"{form.__name__} has fields",
-              bool(fields) and all(isinstance(f, Field) for f in fields))
+              bool(fields) and all(isinstance(cast(object, f), RecordField) for f in fields))
 
 
 def test_a_line_the_editor_will_not_rewrite(root: Path) -> None:

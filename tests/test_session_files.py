@@ -38,10 +38,11 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
 from pret_toolkit.shared import caches, paths, world  # noqa: E402
 from pret_toolkit.shared.edits import Edit  # noqa: E402
-from crystal_studio_sdk.contract import (Action, DataPath, Diagnostic,  # noqa: E402
+from crystal_studio_sdk.contract import (DataPath, Diagnostic,  # noqa: E402
                                         Entity, EntityKind, FieldName,
                                         MapConst, MapLabel, ParsedTree, Ref,
                                         Result)
+from crystal_studio_sdk.record_entities import RecordAction  # noqa: E402
 from crystal_studio.adapterchoice import AdapterFailed  # noqa: E402
 from crystal_studio.session import (Preview, Session, SessionError,  # noqa: E402
                                     StaleWorld)
@@ -114,7 +115,7 @@ def rewrite(path: str, before: str | None, after: str) -> Edit:
 
 
 def apply_file_edits(session: Session, *edits: Edit) -> None:
-    action: Action = Action()
+    action: RecordAction = RecordAction()
     result: Result = Result("edit files", edits=list(edits))
     preview: Preview = Preview(action, result)
     session.apply(preview)
@@ -495,7 +496,7 @@ def list_connected_sides(session: Session) -> list[str]:
 
 def delete_west_connection(session: Session) -> None:
     west: Ref = Ref("connection", key="west")
-    action: Action = session.deletion(TOWN_MAP, TOWN_CONST, west)
+    action: RecordAction = session.deletion(TOWN_MAP, TOWN_CONST, west)
     session.act(action)
 
 
@@ -514,15 +515,15 @@ def read_map_header(session: Session, label: MapLabel) -> tuple[str, str, str]:
 
 
 def preview_new_map(session: Session, tree: FamilyTree) -> Preview:
-    form: type[Action] | None = session.form("newmap")
+    form: type[RecordAction] | None = session.form("newmap")
     need(form is not None, "the tree offers no form for a new map")
     with tempfile.TemporaryDirectory() as drawn:
         grid: Path = Path(drawn) / "grid.blk"
         grid.write_bytes(bytes(ADDED_HEIGHT * ADDED_WIDTH))
         answers: dict[str, str] = {**COMMON_ADDED_ANSWERS, **tree.added_answers,
                                    "blk": str(grid)}
-        fill_form: Callable[..., Action] = cast("Callable[..., Action]", form)
-        action: Action = fill_form(TOWN_CONST, **answers)
+        fill_form: Callable[..., RecordAction] = cast("Callable[..., RecordAction]", form)
+        action: RecordAction = fill_form(TOWN_CONST, **answers)
         return session.preview(action)
 
 

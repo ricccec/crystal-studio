@@ -12,8 +12,8 @@ mismatch names the tree and the section, so the behaviour that moved is found
 by the name and not by a diff of thousands of lines.
 
 The point is to hold behaviour still while code behind the adapters is moved
-around: nothing here imports an internal module, only the mount, the contract
-and the answers they give.
+around: nothing here imports an internal module, only the mount, the contract,
+the record action type and the answers they give.
 
     python tests/test_adapter_surface.py            compare
     python tests/test_adapter_surface.py --record   rewrite the snapshot
@@ -45,6 +45,7 @@ from pret_toolkit.shared import paths  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio_hacks.vanilla import read as vanilla_read  # noqa: E402
 from crystal_studio_sdk.contract import mount as hackmount  # noqa: E402
+from crystal_studio_sdk.record_entities import RecordAction  # noqa: E402
 
 SNAPSHOT = REPO / "tests" / "adapter-surface.json"
 OWN_FILES = ("tests/test_adapter_surface.py", "tests/adapter-surface.json")
@@ -88,7 +89,7 @@ MEASURED_BOX = "speech"
 #: What an action class is called with: the map it was opened from, then its
 #: fields as keywords. The contract leaves the constructor open, so this is the
 #: shape every adapter's forms and adders actually share.
-ActionFactory = Callable[..., contract.Action]
+ActionFactory = Callable[..., RecordAction]
 
 
 @dataclass
@@ -110,6 +111,11 @@ def check(label: str, cond: bool, detail: str = "") -> None:
 # turning answers into canonical JSON                                         #
 # --------------------------------------------------------------------------- #
 
+#: A result's field that an adapter's own action leaves unset. It is left out while it is
+#: None, so that a result that names no map reads as one without the field.
+_UNSET_MAP_FIELD = "select_map"
+
+
 def _plain(value: object) -> object:
     """The JSON shape of an answer. Refuses a type it has no rule for, so a new
     kind of answer is noticed instead of silently left out of the snapshot."""
@@ -123,7 +129,8 @@ def _plain(value: object) -> object:
         return str(value)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {f.name: _plain(getattr(value, f.name))
-                for f in dataclasses.fields(value)}
+                for f in dataclasses.fields(value)
+                if f.name != _UNSET_MAP_FIELD or getattr(value, f.name) is not None}
     if isinstance(value, dict):
         pairs = [[_plain(k), _plain(v)] for k, v in cast(dict[object, object], value).items()]
         return sorted(pairs, key=lambda pair: json.dumps(pair[0], sort_keys=True))
@@ -172,8 +179,8 @@ class Subject:
         assert form is not None, f"{self.tree} offers no {name} form"
         return form
 
-    def deletion(self, label: str, const: str, ref: contract.Ref) -> contract.Action:
-        return cast(contract.Action, cast(Any, self.writes).deletion(label, const, ref))
+    def deletion(self, label: str, const: str, ref: contract.Ref) -> RecordAction:
+        return cast(RecordAction, cast(Any, self.writes).deletion(label, const, ref))
 
     def measure(self, line: str) -> contract.TextPreview:
         return cast(contract.Measures, self.reads).measure(line, MEASURED_BOX)
@@ -245,7 +252,7 @@ def _section_measure(s: Subject) -> object:
 
 def _describe_action(action: ActionFactory,
                      values: dict[str, str]) -> dict[str, object]:
-    kind: type[contract.Action] = cast(type[contract.Action], action)
+    kind: type[RecordAction] = cast(type[RecordAction], action)
     return {"name": kind.name, "title": kind.title, "sketches": kind.sketches,
             "fields": _plain(kind.fields_for(values))}
 
@@ -316,11 +323,11 @@ def _preview(s: Subject, factory: ActionFactory, *seats: str,
              **values: str) -> object:
     """What the action would change: built and run inside the answer, so a form
     that refuses at either step is part of the surface."""
-    action: contract.Action = factory(*seats, **values)
+    action: RecordAction = factory(*seats, **values)
     return action.run(s.root)
 
 
-def _preview_action(s: Subject, action: contract.Action) -> object:
+def _preview_action(s: Subject, action: RecordAction) -> object:
     return action.run(s.root)
 
 
@@ -328,7 +335,7 @@ def _section_warp_deletion(s: Subject) -> object:
     const: str = dict(s.catalog)[WARP_MAP_LABEL]
     first_warp: contract.Warp = s.reads.tables(WARP_MAP_LABEL).warps[0]
     ref: contract.Ref = contract.Ref("warp", first_warp.handle)
-    action: contract.Action = s.deletion(WARP_MAP_LABEL, const, ref)
+    action: RecordAction = s.deletion(WARP_MAP_LABEL, const, ref)
     return _answer(lambda: _preview_action(s, action))
 
 
@@ -336,7 +343,7 @@ def _section_entry_removal(s: Subject) -> object:
     const: str = dict(s.catalog)[TOWN_LABEL]
     first_npc: contract.Npc = s.reads.tables(TOWN_LABEL).npcs[0]
     ref: contract.Ref = contract.Ref("npc", first_npc.handle)
-    action: contract.Action = s.deletion(TOWN_LABEL, const, ref)
+    action: RecordAction = s.deletion(TOWN_LABEL, const, ref)
     return _answer(lambda: _preview_action(s, action))
 
 

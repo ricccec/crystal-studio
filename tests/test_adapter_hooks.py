@@ -58,6 +58,7 @@ from pret_toolkit.shared import caches, make, paths  # noqa: E402
 from pret_toolkit.shared.constants import ConstSet, read_set  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio_sdk.contract import LoadedTree, ReadOnlyTree  # noqa: E402
+from crystal_studio_sdk.record_entities import RecordAction  # noqa: E402
 import crystal_studio_hacks  # noqa: E402
 from crystal_studio_hacks.polished import actions as polished_actions  # noqa: E402
 from crystal_studio_hacks.polished import claim as polished_claim  # noqa: E402
@@ -431,7 +432,7 @@ def test_catalog_is_read_again_after_the_caches_clear() -> None:
 
 # -- the writer's hooks ------------------------------------------------------ #
 
-ActionFactory = Callable[..., contract.Action]
+ActionFactory = Callable[..., RecordAction]
 
 
 class RoomsWriter(vanilla_write.Writer):
@@ -545,42 +546,42 @@ def edit_object_row(writer: vanilla_write.Writer, root: Path) -> contract.Result
         LABEL, CONST, row, [])
     edit: ActionFactory = cast(ActionFactory, answer[0])
     values: dict[str, str] = {**answer[1], "x": MOVED_X}
-    action: contract.Action = edit(CONST, **values)
+    action: RecordAction = edit(CONST, **values)
     return action.run(root)
 
 
 def delete_object_row(writer: vanilla_write.Writer, root: Path) -> contract.Result:
     row: contract.Ref = contract.Ref("npc", FIRST_OBJECT)
-    action: contract.Action = writer.deletion(LABEL, CONST, row)
+    action: RecordAction = writer.deletion(LABEL, CONST, row)
     return action.run(root)
 
 
 def delete_warp_row(writer: vanilla_write.Writer, root: Path,
                     handle: tuple[str, int] = FIRST_WARP) -> contract.Result:
     row: contract.Ref = contract.Ref("warp", handle)
-    action: contract.Action = writer.deletion(LABEL, CONST, row)
+    action: RecordAction = writer.deletion(LABEL, CONST, row)
     return action.run(root)
 
 
 def add_object(writer: vanilla_write.Writer, root: Path) -> contract.Result:
     offered: tuple[Any, ...] = cast(tuple[Any, ...], cast(Any, writer).adders("object"))
     add: ActionFactory = cast(ActionFactory, offered[0])
-    action: contract.Action = add(CONST, x=ADDED_X, y=ADDED_Y, item=ADDED_ITEM,
-                                  quantity="1")
+    action: RecordAction = add(CONST, x=ADDED_X, y=ADDED_Y, item=ADDED_ITEM,
+                               quantity="1")
     return action.run(root)
 
 
 def reword_text(writer: vanilla_write.Writer, root: Path,
                 block: contract.TextRef) -> contract.Result:
     reword: ActionFactory = cast(ActionFactory, writer.form("reword"))
-    action: contract.Action = reword(CONST, label=block.label, at=str(block.lineno),
-                                     text=block.prose + REWORDED_TAIL)
+    action: RecordAction = reword(CONST, label=block.label, at=str(block.lineno),
+                                  text=block.prose + REWORDED_TAIL)
     return action.run(root)
 
 
 def resize_map(writer: vanilla_write.Writer, root: Path) -> contract.Result:
     resize: ActionFactory = cast(ActionFactory, writer.form("resize"))
-    action: contract.Action = resize(CONST, edge="top", mode="grow", blocks="1")
+    action: RecordAction = resize(CONST, edge="top", mode="grow", blocks="1")
     return action.run(root)
 
 
