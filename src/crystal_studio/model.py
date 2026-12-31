@@ -20,7 +20,6 @@ from pret_toolkit.shared.edits import Edit
 import crystal_studio_sdk.contract as contract
 from . import tables
 from crystal_studio_sdk.contract import Result
-from crystal_studio_sdk.record_entities import RecordAction
 
 @dataclass(frozen=True)
 class MapRef:
@@ -70,6 +69,14 @@ class Draft:
     @property
     def label(self) -> str:
         return self.values.get("label", "").strip() or "the new map"
+
+
+@dataclass(frozen=True)
+class Selection:
+    """The highlighted row of a table: an entry of a kind, or its "Add new…" row."""
+    kind: contract.EntityKind
+    #: None for the "Add new…" row.
+    ref: contract.Ref | None
 
 
 @dataclass(frozen=True)
@@ -129,7 +136,7 @@ class Preview:
     Holds the actual edits, so applying it writes exactly what was shown rather
     than re-deriving something that might differ.
     """
-    action: RecordAction
+    action: contract.Action
     result: Result
 
     @property

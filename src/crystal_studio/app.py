@@ -8,11 +8,11 @@ no `e` on a wild encounter, because a wild encounter cannot be edited and a key 
 cannot use should not be advertised.
 
 **This file opens no files.** Everything it draws arrives from `Session` as plain
-data — colours, marker positions, tables already reduced to rows — and everything
-it changes goes out through an `Action` whose fields `screens/forms.py` renders
-without knowing what they mean. A selected row hands back an opaque `Ref` that this
-file never looks inside. That rule is what keeps `person_event`'s argument order,
-and the `+4` its macro adds behind your back, on one side of one line.
+data — colours, marker positions, tables already reduced to rows — and a change is
+filled in on an adapter's `Form`, which `screens/forms.py` draws without knowing
+what its fields mean, and goes out as an `Action`. A selected row hands back an
+opaque `Ref` that this file never looks inside. That keeps `person_event`'s argument
+order, and the `+4` its macro adds behind your back, on one side of one line.
 
 Three things are worth knowing about how it behaves.
 
@@ -58,15 +58,17 @@ from .flow import Flow
 from .grid import MapGrid
 from .maplist import MapList
 from .menubar import MenuBar, MenuHost
-from crystal_studio_sdk.contract import Ref
-from .screens import Build, Form, Picker
-from .session import Draft, MapData, Session, SessionError, TextRef
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import (AddEntity, DeleteEntity, EditEntity, Entity,
+                                         EntityKind, Intent, MapLabel, Ref)
+from .screens import Build
+from .session import Draft, MapData, Preview, Selection, Session, SessionError
 from .status import Banner, Centre, Diagnostics, Where
 from .tabs import MapTabs
-from .watch import WATCH_SECONDS, RepoWatch
+from .watch import WATCH_SECONDS
 
 
-class Studio(Flow, RepoWatch, MenuHost):
+class Studio(Flow, MenuHost):
     """The shell. `Flow` is the other half of it — see :mod:`.flow`: everything
     from agreeing to a preview to putting the map back on screen."""
 
@@ -119,10 +121,10 @@ class Studio(Flow, RepoWatch, MenuHost):
         #: any pan you had made across a map wider than the viewport. Keyed by label
         #: because a write can bring a *different* map with it.
         self._keep_cursor: tuple[str, tuple[int, int], tuple[int, int]] | None = None
-        self._texts: list[TextRef] = []
+        self._texts: list[Entity] = []
         self._linted = False
         #: What is highlighted in the tabs. The footer is a function of this.
-        self._ref: Ref | None = None
+        self._selection: Selection | None = None
         #: The grid and the tables move each other, and each move announces itself.
         #: Without this they would take turns announcing forever.
         self._syncing = False
@@ -251,7 +253,8 @@ class Studio(Flow, RepoWatch, MenuHost):
 
     @on(MapTabs.Selected)
     def _selected(self, event: MapTabs.Selected) -> None:
-        self._ref = event.ref
+        self._selection = event.selection
+        ref: Ref | None = event.selection.ref if event.selection else None
         # The footer is a function of the selection, so it has to be recomputed when
         # the selection moves. Textual will call check_action() again.
         self.refresh_bindings()
@@ -262,10 +265,10 @@ class Studio(Flow, RepoWatch, MenuHost):
         # but must leave the cursor where you put it. Otherwise switching to Items
         # to add a ball drags the cursor onto the first item and you drop on it.
         grid = self.query_one("#grid", MapGrid)
-        if (not event.move or self._syncing or event.ref is None
+        if (not event.move or self._syncing or ref is None
                 or self._data is None or grid.view is None):
             return
-        tile = self._data.tile_of(event.ref)
+        tile = self._data.tile_of(ref)
         if tile is None or tile == grid.cursor:
             return
         self._syncing = True
@@ -280,16 +283,14 @@ class Studio(Flow, RepoWatch, MenuHost):
         Hidden rather than greyed: a disabled key still reads as an offer, and the
         footer is the only place the studio ever tells you what you can do.
         """
-        ref = self._ref
         if action == "edit":
-            return True if ref is not None else None
+            return True if self._selection is not None else None
         if action == "delete":
-            return True if ref is not None and ref.deletable else None
+            return True if self._find_deletable_ref() is not None else None
         if action == "add_map":
-            return True if self.session.form("newmap") is not None else None
+            return True if self.session.writes else None
         if action == "resize":
-            return (True if self._const is not None
-                    and self.session.form("resize") is not None else None)
+            return True if self._const is not None and self.session.writes else None
         if action == "build":
             # Build-and-boot is a declared capability, not a given: a tree
             # whose adapter has no emulator wiring simply has no `b`.
@@ -307,54 +308,23 @@ class Studio(Flow, RepoWatch, MenuHost):
         # Enter on a row. The DataTable eats the key before our bindings see it, so
         # it arrives as a message — and has to land exactly where `e` lands, because
         # they are the same gesture.
-        self._act_on(event.ref)
+        self._act_on(event.selection)
 
     def action_edit(self) -> None:
-        if self._ref is None:
+        if self._selection is None:
             self.bell()
             return
-        self._act_on(self._ref)
+        self._act_on(self._selection)
 
-    def _act_on(self, ref: Ref) -> None:
-        """`e`, or enter: edit what is selected — or add, on the "Add new…" row.
-
-        The form that opens is the one you *added* this kind with, filled in with
-        what is actually in the file — including its words, which is why `e` on an
-        NPC still reaches its dialogue, and now reaches the rest of it too.
-        """
+    def _act_on(self, selection: Selection) -> None:
+        """`e`, or enter: edit what is selected — or add, on the "Add new…" row."""
         if self._const is None or self._wanted is None or not self._may_write():
             self.bell()
             return
-        if ref.adds:
-            self._add(ref.adds)
-            return
-
-        try:
-            action, values, boxes = self.session.editor(
-                self._wanted, self._const, ref)
-        except SessionError as exc:
-            self.notify(str(exc), severity="warning", timeout=10)
-            return
-        self.push_screen(
-            Form(action, self.session, self._const, values=values, boxes=boxes,
-                 target=ref),
-            self._filled)
-
-    def _add(self, kind: str) -> None:
-        """The dim row at the foot of a tab. What it opens is the session's call."""
-        adders = self.session.adders(kind)
-        if not adders:
-            self.notify(f"adding a {kind} is not wired up yet", timeout=6)
-            return
-        if len(adders) == 1:
-            self._open(adders[0])
-            return
-        # More than one thing wears this coat. Until they share one form the honest
-        # thing is to ask.
-        self.push_screen(
-            Picker(f"What kind of {kind}?", [a.title for a in adders]),
-            lambda i: None if i is None else self._open(adders[i]),
-        )
+        label: MapLabel = MapLabel(self._wanted)
+        intent: Intent = (AddEntity(label, selection.kind) if selection.ref is None
+                          else EditEntity(label, selection.ref))
+        self._open_form(intent, at_cursor=selection.ref is None)
 
     def action_add_map(self) -> None:
         """The one thing that isn't reached by pointing at a row, because the map it
@@ -363,17 +333,12 @@ class Studio(Flow, RepoWatch, MenuHost):
         And the one thing you can come *back* to: if you asked to see the map you
         were describing, the form went away so you could look at it, and this is the
         key that returns you to it — with every answer where you left it.
-
-        The form itself is the write adapter's — `session.form("newmap")` — so
-        the key exists exactly when the mounted tree's adapter writes maps.
         """
-        if (form := self.session.form("newmap")) is None or not self._may_write():
+        if not self.session.writes or not self._may_write():
             self.bell()
             return
-        self.push_screen(
-            Form(form, self.session, self._const or "",
-                 values=self._draft.values if self._draft else None),
-            self._filled)
+        intent: Intent = AddEntity(MapLabel(self._wanted or ""), EntityKind.MAP)
+        self._open_form(intent, values=self._draft.values if self._draft else None)
 
     # -- deleting ------------------------------------------------------------------ #
     def action_delete(self) -> None:
@@ -386,12 +351,16 @@ class Studio(Flow, RepoWatch, MenuHost):
         every trainer citing them by position. All of that arrives as notes on the
         preview, and the preview is what you are agreeing to.
         """
-        if self._ref is None or self._const is None or self._wanted is None:
+        ref: Ref | None = self._find_deletable_ref()
+        if ref is None or self._const is None or self._wanted is None:
             self.bell()
             return
         try:
-            action = self.session.deletion(self._wanted, self._const, self._ref)
-            preview = self.session.preview(action)
+            label: MapLabel = MapLabel(self._wanted)
+            intent: Intent = DeleteEntity(label, ref)
+            form: contract.Form = self.session.open_form(intent)
+            action: contract.Action = form.submit(form.initial_values)
+            preview: Preview = self.session.preview(action)
         except SessionError as exc:
             self.notify(str(exc), severity="warning", timeout=12)
             return
@@ -399,6 +368,15 @@ class Studio(Flow, RepoWatch, MenuHost):
             self.notify(str(exc), severity="error", timeout=10)
             return
         self._filled(preview)
+
+    def _find_deletable_ref(self) -> Ref | None:
+        """What is selected, where an entry of its kind can be removed."""
+        selection: Selection | None = self._selection
+        if selection is None or self._data is None:
+            return None
+        deletable: bool = any(tab.deletable for tab in self._data.tabs
+                              if tab.kind == selection.kind)
+        return selection.ref if deletable else None
 
     # -- playing it ------------------------------------------------------------------ #
     def action_build(self) -> None:

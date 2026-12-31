@@ -13,10 +13,8 @@ this repo, the same questions are asked of it too.
 
 from __future__ import annotations
 
-import functools
 import sys
 from collections import Counter
-from collections.abc import Callable
 import tempfile
 from pathlib import Path
 from typing import Any, cast
@@ -41,26 +39,6 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
-
-
-def expected_failure(reason: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
-    """A strict expected failure: the test is counted as failed once it stops failing
-    on an assertion. Any other error stays an error. `--runxfail` on the command line
-    reports the assertion as a failure."""
-    def mark(test: Callable[..., None]) -> Callable[..., None]:
-        @functools.wraps(test)
-        def run_marked_test(*args: object) -> None:
-            try:
-                test(*args)
-            except AssertionError as exc:
-                if "--runxfail" in sys.argv:
-                    check(str(exc), False)
-                else:
-                    print(f"  [XFAIL] {reason}")
-                return
-            check(f"passes while marked as an expected failure: {reason}", False)
-        return run_marked_test
-    return mark
 
 
 def _submit_intent(s: Session, intent: contract.Intent) -> contract.Action:
@@ -504,7 +482,6 @@ def test_the_session_degrades_to_absence(root: Path) -> None:
           and values["const"] == "TOWN_A" and bool(values["tileset"]))
 
 
-@expected_failure("the session previews what a deletion's form submits")
 def test_deletion_crosses_the_seam(root: Path) -> None:
     print("\ndeletion crosses the seam: the entry goes, the const goes with it")
     src = root / "maps/TownA.asm"
@@ -618,7 +595,6 @@ def _warp_fixture(tmp: Path) -> Path:
     return root
 
 
-@expected_failure("the session previews what a deletion's form submits")
 def test_warp_deletion_crosses(root: Path) -> None:
     """The renumber/refuse triad, and the grammar proved to be data.
 

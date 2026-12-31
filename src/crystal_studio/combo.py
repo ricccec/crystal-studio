@@ -2,53 +2,47 @@
 
 There are 341 sprites in this repo. Inline autocomplete — the ghost text an
 `Input` suggester draws ahead of the cursor — only helps if you already know how
-the name *starts*, and half the time you don't: you want the lass sprite and it
-is `SPRITE_LASS`, but you want the black belt and it is `SPRITE_BLACK_BELT` while
-the class is `BLACKBELT_T`. What you need is to type "belt" and be shown what
-there is.
+the name *starts*, and half the time you don't: you want the black belt and it is
+`SPRITE_BLACK_BELT` while the class is `BLACKBELT_T`. What you need is to type
+"belt" and be shown what there is.
 
 So this is an `Input` with a list under it. It matches anywhere in the name, not
 just at the front, and it puts what starts with your text above what merely
-contains it — "TM" should offer `TM_HAIL` before `HM_CUT`'s neighbours.
+contains it — "TM" should offer `TM_HAIL` before `HM_CUT`'s neighbours. What is
+on offer is asked of a function each time, so the list is never an old one.
 
 **The text stays free**, which is why Textual's `Select` cannot do this job. A
 `Select` insists its value be one of its options; but the event-flag field must
 accept `EVENT_CASTRO_FOREST_SAGE`, a name that does not exist yet and will be
 created *because* you typed it. The list is an offer, never a constraint. Every
 field that refuses an unknown value refuses it in the asm editors, where the
-refusal can explain itself — not here, by making it untypable.
+refusal can explain itself.
 
-The dropdown is mounted on the **screen**, not inside the form, and that is not a
-detail: a form scrolls, and a list that lived inside it would be clipped by the
-scroll container the moment the field it belongs to was near the bottom — which is
-exactly when you need it. Living on its own layer, positioned from the input's
-on-screen region, it can hang over whatever is below.
+The dropdown is mounted on the **screen**, not inside the form: a form scrolls,
+and a list that lived inside it would be clipped by the scroll container the
+moment its field was near the bottom. Living on its own layer, positioned from
+the input's on-screen region, it can hang over whatever is below.
 
-Which is also the trap, and it took two bugs to see the whole of it. A widget on
-its own layer can be positioned *anywhere*, including past the bottom of the
-terminal, and Textual will do exactly that and simply not draw the rows that are
-off the end. Nothing clips, nothing scrolls, nothing complains — the list is just
-short. So the last field of a form got a dropdown showing two of its forty answers.
-It now opens upwards when there is no room below: see :meth:`Combo._place`.
+A widget on its own layer can be positioned *anywhere*, including past the bottom
+of the terminal, and Textual will simply not draw the rows that are off the end.
+So the list opens upwards when there is no room below: see :meth:`Combo._place`.
 
-And the second half, which is why that fix looked right and read wrong: **a layer
-is arranged, not exempted.** `_arrange.arrange()` walks the layers one at a time
-and applies the container's `align` to *each* of them, and the form is
-`align: center middle` — so the dropdown's own layer was centred too, and the
-list's natural origin was the middle of the screen rather than its top-left. A
-`styles.offset` is measured from there, so every list was drawn a half-screen down
-and to the right of the box it belonged to: below the form, and looking for all the
-world like the same off-the-bottom bug. What the offset needed was not better
-arithmetic but a fixed origin, and Textual has one — `absolute_offset`, the
-mechanism its own tooltips are placed with, which is in *screen* coordinates and
-therefore immune to whatever the container is doing to its children.
+And **a layer is arranged, not exempted.** `_arrange.arrange()` walks the layers
+one at a time and applies the container's `align` to *each* of them, so under an
+`align: center middle` form the dropdown's layer is centred too, and a
+`styles.offset` is measured from the middle of the screen. `absolute_offset`,
+the mechanism Textual's own tooltips are placed with, is in *screen* coordinates
+and therefore immune to whatever the container is doing to its children.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from typing import Any
+
 from textual import events
 from textual.geometry import Offset
-from textual.suggester import SuggestFromList
+from textual.suggester import Suggester
 from textual.widgets import Input, OptionList
 
 #: How tall the list gets, border included — the same number as the `max-height` in
@@ -95,25 +89,32 @@ class Suggestions(OptionList):
         self._combo.take()
 
 
+class _GhostText(Suggester):
+    """The first option that starts with what is typed."""
+
+    def __init__(self, list_options: Callable[[str], Sequence[str]]) -> None:
+        # Case-sensitive so that the text arrives as typed, to ask with.
+        super().__init__(use_cache=False, case_sensitive=True)
+        self._list_options = list_options
+
+    async def get_suggestion(self, value: str) -> str | None:
+        options: Sequence[str] = self._list_options(value)
+        start: str = value.casefold()
+        return next((o for o in options if o.casefold().startswith(start)), None)
+
+
 class Combo(Input):
     """An Input over a list of known values. The list suggests; it does not insist."""
 
-    def __init__(self, options: list[str], **kwargs) -> None:
+    def __init__(self, list_options: Callable[[str], Sequence[str]],
+                 **kwargs: Any) -> None:
         # The ghost text stays, because the two do different jobs: the list shows
         # you what exists, the ghost completes what you have already committed to.
-        super().__init__(suggester=SuggestFromList(options, case_sensitive=False),
-                         **kwargs)
-        self._options = options
+        super().__init__(suggester=_GhostText(list_options), **kwargs)
+        self._list_options = list_options
         self._list = Suggestions(self)
 
     # -- the list --------------------------------------------------------------- #
-    def set_options(self, options: list[str]) -> None:
-        """Offer a different set — a party list changes when the class does."""
-        self._options = options
-        self.suggester = SuggestFromList(options, case_sensitive=False)
-        if self._open:
-            self._refilter()
-
     def matches(self, text: str) -> list[str]:
         """What is on offer for this text: what starts with it, then what merely
         contains it. Empty text offers everything, because an empty box is a
@@ -126,11 +127,12 @@ class Combo(Input):
         offered list at `CHERI_BERRY` and you could scroll to the bottom and never
         learn a `FULL_RESTORE` existed. Typing a letter still narrows it; it is no
         longer the *only* way to reach past the first screenful."""
+        options: Sequence[str] = self._list_options(text)
         needle = text.strip().lower()
         if not needle:
-            return list(self._options)
-        starts = [o for o in self._options if o.lower().startswith(needle)]
-        within = [o for o in self._options
+            return list(options)
+        starts = [o for o in options if o.lower().startswith(needle)]
+        within = [o for o in options
                   if needle in o.lower() and not o.lower().startswith(needle)]
         return starts + within
 

@@ -6,11 +6,7 @@ other. Its forms are scripted, so each test says what a form answers and reads w
 screen did with it, and which intents the IDE opened. The last tests open the object form
 of the pinned pokecrystal; nothing there is written.
 
-Each test marked `expected_failure` must fail on its own assertion, and a test that passes
-while still marked fails the file.
-
     PYTHONDONTWRITEBYTECODE=1 python tests/test_form_screen.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_form_screen.py --runxfail
 """
 
 from __future__ import annotations
@@ -51,7 +47,6 @@ TestFn = Callable[[], None]
 Values = dict[str, str]
 #: A screen driven by a test: the app and what presses its keys.
 Driven = tuple[Studio, Pilot[Any]]
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 ADAPTER_NAME = "made_up"
 #: The module the adapter's claim asks for the hack of the running test.
@@ -74,13 +69,6 @@ NPC_REF: Ref = Ref("npc", "first")
 SIZE = (120, 45)
 PAUSE = 0.2
 LOAD_ROUNDS = 200
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -355,7 +343,6 @@ def drive(steps: Coroutine[Any, Any, None]) -> None:
 
 # --------------------------------------------------------------------------- what a gesture opens
 
-@expected_failure("each gesture opens the intent that says what it does")
 def test_each_gesture_opens_its_intent() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree()
@@ -380,7 +367,6 @@ def test_each_gesture_opens_its_intent() -> None:
     drive(steps())
 
 
-@expected_failure("the map's keys follow the tree's writer, and no form is built to show them")
 def test_the_map_keys_are_offered_without_opening_a_form() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(refusal=SENTENCE)
@@ -395,7 +381,6 @@ def test_the_map_keys_are_offered_without_opening_a_form() -> None:
     drive(steps())
 
 
-@expected_failure("a read-only tree offers neither a new map nor a resize")
 def test_a_read_only_tree_offers_no_map_keys() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(writable=False)
@@ -409,7 +394,6 @@ def test_a_read_only_tree_offers_no_map_keys() -> None:
     drive(steps())
 
 
-@expected_failure("a kind that is never removed offers no delete")
 def test_a_row_of_a_kind_that_cannot_be_deleted_offers_no_delete() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(deletable=False)
@@ -439,32 +423,26 @@ def check_refusal_is_shown(row: int, key: str) -> None:
     drive(steps())
 
 
-@expected_failure("a refused add shows the adapter's sentence")
 def test_a_refused_add_shows_the_adapters_sentence() -> None:
     check_refusal_is_shown(-1, "enter")
 
 
-@expected_failure("a refused edit shows the adapter's sentence")
 def test_a_refused_edit_shows_the_adapters_sentence() -> None:
     check_refusal_is_shown(0, "e")
 
 
-@expected_failure("a refused delete shows the adapter's sentence")
 def test_a_refused_delete_shows_the_adapters_sentence() -> None:
     check_refusal_is_shown(0, "d")
 
 
-@expected_failure("a refused new map shows the adapter's sentence")
 def test_a_refused_new_map_shows_the_adapters_sentence() -> None:
     check_refusal_is_shown(0, "a")
 
 
-@expected_failure("a refused resize shows the adapter's sentence")
 def test_a_refused_resize_shows_the_adapters_sentence() -> None:
     check_refusal_is_shown(0, "s")
 
 
-@expected_failure("a delete submits what its form opened with and shows the change")
 def test_a_delete_submits_the_opening_values_and_shows_the_change() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(Scripted(initial={"token": "7"}))
@@ -481,7 +459,6 @@ def test_a_delete_submits_the_opening_values_and_shows_the_change() -> None:
     drive(steps())
 
 
-@expected_failure("a delete that cannot be computed says why")
 def test_a_delete_that_cannot_be_computed_says_why() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(Scripted(unbuildable=SENTENCE))
@@ -495,7 +472,6 @@ def test_a_delete_that_cannot_be_computed_says_why() -> None:
     drive(steps())
 
 
-@expected_failure("a map's words are listed by label and opening line, and picking one edits it")
 def test_picking_a_text_edits_it() -> None:
     need_intents()
     ref: Ref = Ref("text", ("TownSign", "TownSign", 3))
@@ -525,7 +501,6 @@ def list_name_kind_and_label(values: Values) -> tuple[Field, ...]:
             build_field("label", FieldType.FIXED))
 
 
-@expected_failure("a form's opening values are submitted, whether or not a box shows them")
 def test_opening_values_are_submitted_whether_or_not_a_box_shows_them() -> None:
     need_intents()
     initial: Values = {"name": "Ann", "label": "TownSign", "at": "12"}
@@ -543,7 +518,6 @@ def test_opening_values_are_submitted_whether_or_not_a_box_shows_them() -> None:
     drive(steps())
 
 
-@expected_failure("a field that cannot be typed in shows its value")
 def test_a_field_that_cannot_be_typed_in_shows_its_value() -> None:
     need_intents()
     form: Scripted = Scripted(list_name_kind_and_label, initial={"label": "TownSign"})
@@ -557,7 +531,6 @@ def test_a_field_that_cannot_be_typed_in_shows_its_value() -> None:
     drive(steps())
 
 
-@expected_failure("a field's help line is shown with it")
 def test_a_fields_help_line_is_shown() -> None:
     need_intents()
     form: Scripted = Scripted(
@@ -572,7 +545,6 @@ def test_a_fields_help_line_is_shown() -> None:
     drive(steps())
 
 
-@expected_failure("an untouched box submits its default")
 def test_an_untouched_box_submits_its_default() -> None:
     need_intents()
     tree: MadeUpTree = MadeUpTree(Scripted(list_name_kind_and_label))
@@ -586,7 +558,6 @@ def test_an_untouched_box_submits_its_default() -> None:
     drive(steps())
 
 
-@expected_failure("the title and the Preview map button are the form's")
 def test_the_title_and_the_preview_map_button_are_the_forms() -> None:
     need_intents()
 
@@ -603,7 +574,6 @@ def test_the_title_and_the_preview_map_button_are_the_forms() -> None:
         drive(steps(sketches))
 
 
-@expected_failure("a drawn draft comes back with its values over the opening ones")
 def test_a_draft_comes_back_over_the_opening_values() -> None:
     need_intents()
     form: Scripted = Scripted(lambda _: (build_field("name"),), sketches=True,
@@ -630,7 +600,6 @@ def test_a_draft_comes_back_over_the_opening_values() -> None:
     drive(steps())
 
 
-@expected_failure("a change that cannot be drawn says why under the boxes")
 def test_a_drawing_that_is_refused_says_why_and_keeps_the_form() -> None:
     need_intents()
     form: Scripted = Scripted(lambda _: (build_field("name"),), sketches=True)
@@ -648,7 +617,6 @@ def test_a_drawing_that_is_refused_says_why_and_keeps_the_form() -> None:
     drive(steps())
 
 
-@expected_failure("a form that cannot build its change says why under the boxes")
 def test_a_submit_that_cannot_be_computed_keeps_the_form() -> None:
     need_intents()
     form: Scripted = Scripted(lambda _: (build_field("name"),), unbuildable=SENTENCE)
@@ -666,7 +634,6 @@ def test_a_submit_that_cannot_be_computed_keeps_the_form() -> None:
     drive(steps())
 
 
-@expected_failure("dialogue is measured against the box its field names")
 def test_dialogue_is_measured_against_the_fields_box() -> None:
     need_intents()
     form: Scripted = Scripted(
@@ -695,7 +662,6 @@ def suggest_berries(changed: str, values: Values) -> Values:
     return {"item": "BERRY", "count": "2"} if changed == "kind" else {}
 
 
-@expected_failure("a suggestion fills the boxes you have not typed in, and no other")
 def test_a_suggestion_fills_only_the_boxes_you_have_not_typed_in() -> None:
     need_intents()
     form: Scripted = Scripted(list_kind_item_and_count, suggestions=suggest_berries)
@@ -717,7 +683,6 @@ def test_a_suggestion_fills_only_the_boxes_you_have_not_typed_in() -> None:
     drive(steps())
 
 
-@expected_failure("a suggestion replaces an opening value you have not typed over")
 def test_a_suggestion_replaces_an_opening_value_you_have_not_typed_over() -> None:
     need_intents()
     form: Scripted = Scripted(list_kind_item_and_count, suggestions=suggest_berries,
@@ -744,7 +709,6 @@ def list_fruit_of_a_tree(values: Values) -> tuple[Field, ...]:
     return (build_field("kind"), *fruit)
 
 
-@expected_failure("a suggestion reaches a box that the same change brings in")
 def test_a_suggestion_reaches_a_box_that_was_not_there_yet() -> None:
     need_intents()
     form: Scripted = Scripted(
@@ -762,7 +726,6 @@ def test_a_suggestion_reaches_a_box_that_was_not_there_yet() -> None:
 
 # --------------------------------------------------------------------------- pick lists
 
-@expected_failure("a pick list is asked for again each time it opens")
 def test_a_pick_list_is_asked_again_when_it_opens() -> None:
     need_intents()
     on_offer: list[str] = ["ALPHA"]
@@ -789,7 +752,6 @@ def test_a_pick_list_is_asked_again_when_it_opens() -> None:
     drive(steps())
 
 
-@expected_failure("a pick list is asked with what is typed in its box")
 def test_a_pick_list_is_asked_with_what_is_typed() -> None:
     need_intents()
     form: Scripted = Scripted(lambda _: (build_field("item", FieldType.CHOICE),),
@@ -813,7 +775,6 @@ def offer_parties(name: str, typed: str, values: Values) -> list[str]:
     return ["1"] if values.get("cls") == "LASS" else []
 
 
-@expected_failure("a field with a pick list keeps it while empty, with no grey word")
 def test_a_pick_field_keeps_its_list_while_it_offers_nothing() -> None:
     need_intents()
     form: Scripted = Scripted(list_class_and_party, choices=offer_parties)
@@ -833,7 +794,6 @@ def test_a_pick_field_keeps_its_list_while_it_offers_nothing() -> None:
 
 # --------------------------------------------------------------------------- a form that changes
 
-@expected_failure("no list is asked for a field the form no longer shows")
 def test_no_list_is_asked_for_a_field_that_left() -> None:
     need_intents()
     asked: list[str] = []
@@ -875,7 +835,6 @@ def list_noted_sprite(values: Values) -> tuple[Field, ...]:
     return (build_field("cls"), build_field("sprite", note=note))
 
 
-@expected_failure("a change that keeps the fields keeps the boxes and updates their notes")
 def test_a_change_that_keeps_the_fields_updates_the_notes_in_place() -> None:
     need_intents()
     form: Scripted = Scripted(list_noted_sprite)
@@ -906,7 +865,6 @@ def list_noted_fruit_of_no_kind(values: Values) -> tuple[Field, ...]:
     return (build_field("kind"), *fruit)
 
 
-@expected_failure("a field that a change brings in comes with its note")
 def test_a_field_that_a_change_brings_in_comes_with_its_note() -> None:
     need_intents()
     form: Scripted = Scripted(list_noted_fruit_of_no_kind, initial={"kind": "ball"})
@@ -921,6 +879,163 @@ def test_a_field_that_a_change_brings_in_comes_with_its_note() -> None:
                        "the note")
 
     drive(steps())
+
+
+def list_kind_and_words(values: Values) -> tuple[Field, ...]:
+    return (build_field("kind"), build_field("words", FieldType.LINES))
+
+
+def suggest_words(changed: str, values: Values) -> Values:
+    return {"words": "SAID"} if changed == "kind" else {}
+
+
+def test_a_suggestion_reaches_a_dialogue_box() -> None:
+    need_intents()
+    form: Scripted = Scripted(list_kind_and_words, suggestions=suggest_words)
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            await type_into(screen, pilot, "kind", "x")
+            words: Dialogue = screen.query_one("#field-words", Dialogue)
+            need_equal(words.text, "SAID", "the words")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
+
+
+def test_a_suggestion_never_replaces_typed_dialogue() -> None:
+    need_intents()
+    form: Scripted = Scripted(list_kind_and_words, suggestions=suggest_words)
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            words: Dialogue = screen.query_one("#field-words", Dialogue)
+            words.focus()
+            await pilot.pause(PAUSE)
+            words.text = "MINE"
+            await pilot.pause(PAUSE)
+            await type_into(screen, pilot, "kind", "x")
+            need_equal(words.text, "MINE", "the words")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
+
+
+def list_fruit_of_no_kind(values: Values) -> tuple[Field, ...]:
+    """An emptied box reports no change when it is built again, so a suggestion
+    reaches the fruit box only if it was kept until there was one."""
+    fruit: tuple[Field, ...] = ((build_field("fruit"),)
+                                if values.get("kind") == "" else ())
+    return (build_field("kind"), *fruit)
+
+
+def test_a_suggestion_is_kept_for_a_box_that_is_built_after_it() -> None:
+    need_intents()
+    form: Scripted = Scripted(
+        list_fruit_of_no_kind, initial={"kind": "ball"},
+        suggestions=lambda changed, _: {"fruit": "BERRY"} if changed == "kind" else {})
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            await type_into(screen, pilot, "kind", "")
+            need_equal(find_box(screen, "fruit").value, "BERRY", "the fruit box")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
+
+
+def list_fruit_noted_by_its_default(values: Values) -> tuple[Field, ...]:
+    note: str = "grows back" if values.get("fruit") == "BERRY" else ""
+    fruit: tuple[Field, ...] = ((build_field("fruit", default="BERRY", note=note),)
+                                if values.get("kind") == "" else ())
+    return (build_field("kind"), *fruit)
+
+
+def test_a_field_that_a_change_brings_in_is_described_over_its_own_value() -> None:
+    need_intents()
+    form: Scripted = Scripted(list_fruit_noted_by_its_default,
+                              initial={"kind": "ball"})
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            await type_into(screen, pilot, "kind", "")
+            line: Static = screen.query_one("#note-fruit", Static)
+            need_equal(str(line.render()), "grows back", "the note")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
+
+
+def list_item_unless_a_tree(values: Values) -> tuple[Field, ...]:
+    item: tuple[Field, ...] = ((build_field("item", FieldType.CHOICE),)
+                               if values.get("kind") != "tree" else ())
+    return (build_field("kind"), *item)
+
+
+def suggest_an_item(changed: str, values: Values) -> Values:
+    return {"item": "BERRY"} if changed == "kind" else {}
+
+
+def test_a_box_that_a_suggestion_filled_and_then_left_asks_for_nothing() -> None:
+    need_intents()
+    asked: list[tuple[str, str]] = []
+
+    def offer(name: str, typed: str, values: Values) -> list[str]:
+        asked.append((name, values.get("kind", "")))
+        return ["POTION"]
+
+    form: Scripted = Scripted(list_item_unless_a_tree, choices=offer,
+                              suggestions=suggest_an_item)
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            await type_into(screen, pilot, "kind", "tree")
+            need_equal(len(screen.query("#field-item")), 0, "item boxes left")
+            need(("item", "tree") not in asked, f"the lists asked for are {asked}")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
+
+
+def test_the_grey_completion_ignores_the_case_of_what_is_typed() -> None:
+    need_intents()
+
+    def list_one_pick(values: Values) -> tuple[Field, ...]:
+        return (build_field("item", FieldType.CHOICE),)
+
+    def offer(name: str, typed: str, values: Values) -> list[str]:
+        return ["POTION"]
+
+    form: Scripted = Scripted(list_one_pick, choices=offer)
+
+    tree: MadeUpTree = MadeUpTree(form)
+
+    async def steps() -> None:
+        async with open_studio(tree) as (app, pilot):
+            screen: Any = await open_add_form(app, pilot)
+            item: Combo = find_pick_box(screen, "item")
+            await type_into(screen, pilot, "item", "Pot")
+            item.cursor_position = len(item.value)
+            await press(pilot, "right")
+            need_equal(item.value, "POTION", "the box once the completion is taken")
+
+    scenario: Coroutine[Any, Any, None] = steps()
+    drive(scenario)
 
 
 # --------------------------------------------------------------------------- the object form
@@ -943,7 +1058,6 @@ async def open_object_form() -> AsyncGenerator[tuple[Studio, Pilot[Any], Any]]:
         yield app, pilot, screen
 
 
-@expected_failure("adding an object opens one form, and an untouched Kind box submits")
 def test_adding_an_object_opens_one_form_with_a_kind_box() -> None:
     async def steps() -> None:
         async with open_object_form() as (app, pilot, screen):
@@ -955,7 +1069,6 @@ def test_adding_an_object_opens_one_form_with_a_kind_box() -> None:
     drive(steps())
 
 
-@expected_failure("an item you did not type follows the kind of object")
 def test_an_untyped_item_follows_the_kind_of_object() -> None:
     async def steps() -> None:
         async with open_object_form() as (_, pilot, screen):
@@ -974,35 +1087,24 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     unexpected: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
+            print(f"  FAIL {name}: {exc}")
+            unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
     return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

@@ -3,7 +3,8 @@ and which boxes hold an answer you typed yourself."""
 
 from __future__ import annotations
 
-from crystal_studio_sdk.record_entities import RecordField
+from crystal_studio_sdk.contract import FieldType
+from crystal_studio_sdk.contract.schema import Field
 
 #: Fields the grid can answer for you. The cursor is *on* the tile; making you
 #: read its coordinates off the status bar and type them back in would be a way
@@ -24,11 +25,11 @@ class FormAnswers:
         #: is a form you cannot trust with the thing you typed.
         self._typed: set[str] = set()
 
-    def prefill(self, field: RecordField) -> str:
+    def prefill(self, field: Field) -> str:
         """What is carried, then what the cursor knows, then the default."""
         if field.name in self._carried:
             return self._carried[field.name]
-        if self._cursor and field.name in CURSOR_FIELDS and field.kind == "int":
+        if self._cursor and field.name in CURSOR_FIELDS and field.type is FieldType.INT:
             return str(self._cursor[CURSOR_FIELDS[field.name]])
         return field.default
 

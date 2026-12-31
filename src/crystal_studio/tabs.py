@@ -8,17 +8,17 @@ is highlighted, `d` deletes it, and the footer only offers the keys that mean
 something for the row you are on.
 
 The widget knows none of that. It is handed a list of :class:`~.tables.Tab`, it
-draws them, and it announces what is highlighted as an opaque :class:`~.tables.
-Ref` — which it hands back to the session without ever looking inside. That is
+draws them, and it announces what is highlighted as a :class:`~.model.Selection`,
+whose `Ref` is handed back without anything looking inside. That is
 the seam holding: `tabs.py` cannot tell a `person_event` from a `signpost`, and
 does not need to, because the thing that can is on the other side of the message.
 
 Two rows are special and neither is a special case in the code:
 
 * the dim **"Add new…"** row at the foot of every tab you can add to is a row
-  like any other, carrying `Ref("add")`. Pressing enter on it is the same code
-  path as pressing enter on an NPC, and the session decides what that means.
-* a row with **no Ref at all** — a wild encounter, a roof colour — is what makes
+  like any other, selecting its kind and no `Ref`. Pressing enter on it is the
+  same gesture as pressing enter on an NPC.
+* a row that **selects nothing** — a wild encounter, a roof colour — is what makes
   `e` and `d` vanish from the footer, because a key you cannot use should not be
   advertised.
 
@@ -39,11 +39,9 @@ from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
-# The Ref an "Add new…" row carries is minted by `contract.add_ref`, on the port
-# side of the seam — the view draws the dim row because `Tab.adds` told it to,
-# and hands back a Ref it never assembled itself.
-from crystal_studio_sdk.contract import EntitySchema, Ref, add_ref
+from crystal_studio_sdk.contract import EntitySchema, Ref
 from .kinds import list_tab_titles
+from .model import Selection
 from .tables import Tab, prompt_column
 
 
@@ -82,26 +80,26 @@ class MapTabs(Vertical):
         top of it — see the app's `_selected`.
         """
 
-        def __init__(self, ref: Ref | None, move: bool = False) -> None:
+        def __init__(self, selection: Selection | None, move: bool = False) -> None:
             super().__init__()
-            self.ref = ref
+            self.selection = selection
             self.move = move
 
     class Chosen(Message):
         """Enter, on a row worth acting on."""
 
-        def __init__(self, ref: Ref) -> None:
+        def __init__(self, selection: Selection) -> None:
             super().__init__()
-            self.ref = ref
+            self.selection = selection
 
     def __init__(self, schemas: tuple[EntitySchema, ...], *,
                  id: str | None = None) -> None:
         super().__init__(id=id)
         self._names: tuple[str, ...] = list_tab_titles(schemas)
-        #: Per tab, the Ref of each row by its position in the table. A parallel
+        #: Per tab, what each row selects, by its position in the table. A parallel
         #: list rather than a DataTable row key: the table is refilled wholesale
         #: on every load, and keys would only be a second thing to keep in step.
-        self._refs: dict[str, list[Ref | None]] = {}
+        self._selections: dict[str, list[Selection | None]] = {}
         #: True only while `show()` is rebuilding the tables. Clearing and refilling
         #: a DataTable fires `RowHighlighted` as the cursor snaps back to the top —
         #: a spurious "selection moved" that would drag the grid cursor around on
@@ -134,7 +132,7 @@ class MapTabs(Vertical):
                 tab = have.get(name)
                 if tab is None:
                     panes.hide_tab(_pane(name))
-                    self._refs[name] = []
+                    self._selections[name] = []
                     continue
                 panes.show_tab(_pane(name))
                 self._fill(tab)
@@ -157,12 +155,13 @@ class MapTabs(Vertical):
         table.clear(columns=True)
         table.add_columns(*cols)
 
-        refs: list[Ref | None] = []
+        selections: list[Selection | None] = []
         for row in rows:
             table.add_row(*row.cells)
-            refs.append(row.ref)
+            selections.append(Selection(tab.kind, row.ref)
+                              if tab.kind and row.ref else None)
 
-        if tab.adds:
+        if tab.adds and tab.kind:
             # A row, not a button: the end of the list is where your hand already
             # is once you have looked down it and not found the thing you wanted.
             #
@@ -174,24 +173,24 @@ class MapTabs(Vertical):
             cells[prompt_column(cols)] = Text(f"Add new {tab.adds}…",
                                               style="italic dim")
             table.add_row(*cells)
-            refs.append(add_ref(tab.adds))
+            selections.append(Selection(tab.kind, None))
 
-        self._refs[tab.name] = refs
+        self._selections[tab.name] = selections
         self.query_one(f"#note-{_slug(tab.name)}", Static).update(tab.note)
         self.query_one(f"#note-{_slug(tab.name)}", Static).display = bool(tab.note)
 
     # -- what is selected ------------------------------------------------------- #
     @property
-    def ref(self) -> Ref | None:
-        """The Ref of the highlighted row, or None if there isn't one."""
+    def selection(self) -> Selection | None:
+        """What the highlighted row selects, or None if it selects nothing."""
         panes = self.query_one(TabbedContent)
         pane = panes.active_pane
         if pane is None:
             return None
         name: str = _name(pane.id or "", self._names)
-        refs = self._refs.get(name, [])
+        selections = self._selections.get(name, [])
         row = pane.query_one(DataTable).cursor_row
-        return refs[row] if 0 <= row < len(refs) else None
+        return selections[row] if 0 <= row < len(selections) else None
 
     def select(self, ref: Ref) -> bool:
         """Stand on the row that carries this Ref, wherever it is. False if no row
@@ -209,7 +208,8 @@ class MapTabs(Vertical):
         row already under the cursor it fires nothing at all, and the selection
         would then silently fail to reach the grid.
         """
-        for name, refs in self._refs.items():
+        for name, selections in self._selections.items():
+            refs: list[Ref | None] = [s.ref if s else None for s in selections]
             if ref not in refs:
                 continue
             panes = self.query_one(TabbedContent)
@@ -255,7 +255,7 @@ class MapTabs(Vertical):
             self._announce(move=False)
 
     def _announce(self, move: bool = False) -> None:
-        self.post_message(self.Selected(self.ref, move))
+        self.post_message(self.Selected(self.selection, move))
 
     @on(DataTable.RowSelected)
     def _chose(self, event: DataTable.RowSelected) -> None:
@@ -263,8 +263,8 @@ class MapTabs(Vertical):
         # see it, so `enter` arrives here and `e` arrives there — and both have to
         # end in the same place, because they are the same gesture.
         event.stop()
-        if (ref := self.ref) is not None:
-            self.post_message(self.Chosen(ref))
+        if (selection := self.selection) is not None:
+            self.post_message(self.Chosen(selection))
 
 
 def _pane(name: str) -> str:

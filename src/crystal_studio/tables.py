@@ -17,8 +17,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from crystal_studio_sdk.contract import (UNSAID, Entity, EntitySchema, FieldName, Ref,
-                                         SourceText)
+from crystal_studio_sdk.contract import (UNSAID, Entity, EntityKind, EntitySchema,
+                                         FieldName, Ref, SourceText)
 from crystal_studio_sdk.contract.schema import Field
 from pret_toolkit.shared.coords import Tile
 
@@ -42,7 +42,7 @@ _X: FieldName = FieldName("x")
 class Row:
     cells: list[str]
     #: None for a row that names nothing you can act on — a wild encounter, a
-    #: roof colour. The footer reads this to decide whether `e` and `d` exist.
+    #: roof colour. Such a row has nothing to edit or delete.
     ref: Ref | None = None
     #: Where this row's object stands, in coordinate tiles — which is what makes
     #: the grid a way to *navigate* rather than a picture beside the table: point
@@ -72,6 +72,10 @@ class Tab:
     adds: str = ""
     #: Why this tab is read-only, when it is. Shown above the table.
     note: str = ""
+    #: None for a tab that lists no kind.
+    kind: EntityKind | None = None
+    #: Whether an entry of the kind can be removed.
+    deletable: bool = False
 
 
 #: Marks a row whose entity carries a warning: something wrong with an entry that
@@ -114,7 +118,8 @@ def build_tab(schema: EntitySchema, entities: Sequence[Entity],
         if kind_table.layout is Layout.FIELD_AND_VALUE
         else _build_row_table(schema, entities, kind_table.grouped))
     adds: str = kind_table.adds if schema.editable else ""
-    return Tab(kind_table.title, table, adds=adds, note=kind_table.note)
+    return Tab(kind_table.title, table, adds=adds, note=kind_table.note,
+               kind=schema.kind, deletable=schema.deletable)
 
 
 def build_unreadable_tab(why: str) -> Tab:

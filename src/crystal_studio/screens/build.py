@@ -124,7 +124,7 @@ class Build(ModalScreen[None]):
                 # Last time's answer if there is one, and the adapter's default
                 # if there is not. The list is unchanged either way: it says what
                 # this tree can build, which is not the same question.
-                yield Combo(list(targets),
+                yield Combo(lambda _: list(targets),
                             value=self._session.recall_build_target() or targets[0],
                             id="build-target")
                 yield Label("Jobs")

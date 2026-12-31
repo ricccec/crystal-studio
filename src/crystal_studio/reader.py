@@ -27,7 +27,7 @@ from crystal_studio_sdk.contract import (Blocks, Entity, EntityKind, MapConst,
                                          MapLabel, Reads, Unreadable)
 from pret_toolkit.shared.coords import Tile
 
-from .kinds import KIND_TABLES, LETTER_PRECEDENCE, KindTable
+from .kinds import KIND_TABLES, LETTER_PRECEDENCE, KindTable, Layout
 from .model import MapData, MapGeometry
 from .tables import Tab, build_tab, build_unreadable_tab, find_tile
 
@@ -60,14 +60,17 @@ def read_map(reads: Reads, label: str) -> MapData:
 
 
 def _list_map_entries(reads: Reads, label: MapLabel) -> _Listing:
-    """Every kind the tree lists, in its order. The kinds that cannot be read
-    share one tab, where the first of them would have been, and then no letter is
-    drawn: a grid that showed only part of a map's entries would claim the rest of
-    its tiles are empty."""
+    """Every kind the tree lists that has a tab, in its order. The kinds that
+    cannot be read share one tab, where the first of them would have been, and then
+    no letter is drawn: a grid that showed only part of a map's entries would claim
+    the rest of its tiles are empty."""
     tabs: list[Tab] = []
     placed: dict[EntityKind, list[Entity]] = {}
     refusal: str | None = None
     for schema in reads.list_schemas():
+        kind_table: KindTable = KIND_TABLES[schema.kind]
+        if kind_table.layout is Layout.NO_TAB:
+            continue
         try:
             entities: list[Entity] = reads.list_entities(label, schema.kind)
         except Unreadable as exc:
@@ -76,7 +79,6 @@ def _list_map_entries(reads: Reads, label: MapLabel) -> _Listing:
                 unreadable: Tab = build_unreadable_tab(refusal)
                 tabs.append(unreadable)
             continue
-        kind_table: KindTable = KIND_TABLES[schema.kind]
         if entities or not kind_table.hidden_when_empty:
             tab: Tab = build_tab(schema, entities, kind_table)
             tabs.append(tab)
@@ -97,10 +99,9 @@ def _place_letters(placed: dict[EntityKind, list[Entity]]) -> dict[Tile, str]:
 def sketch(reads, action) -> MapGeometry | None:
     """A picture of what an action would put on the grid, before it exists.
 
-    Only the new-map action has anything to show — see `Action.sketch`. The form
-    calls this on every keystroke and either draws the result or prints why it
-    can't, which is how a `.blk` of the wrong size stops being an arithmetic
-    complaint and becomes a map of the wrong shape.
+    Only the new-map action has anything to show — see `Sketchable.sketch`. A
+    `.blk` of the wrong size stops being an arithmetic complaint and becomes a map
+    of the wrong shape.
 
     Raises `ActionError` for a form that isn't ready yet. That is the normal state
     of a form you are typing into, not a failure.

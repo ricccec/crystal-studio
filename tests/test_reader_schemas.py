@@ -8,11 +8,7 @@ from the studio. The last tests open the pinned pokecrystal through a real `Sess
 headless app, with one of the reader's answers replaced; they are skipped by name when the
 tree is absent.
 
-Each test marked `expected_failure` must fail on its own assertion (a name that is not built
-yet is asserted, not imported), and a test that passes while still marked fails the file.
-
     PYTHONDONTWRITEBYTECODE=1 python tests/test_reader_schemas.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_reader_schemas.py --runxfail
 """
 
 from __future__ import annotations
@@ -48,7 +44,6 @@ Cells = list[list[str]]
 #: A kind's title, the word its "Add new…" row uses and the note above its table.
 Wording = tuple[str, str, str]
 
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 MAP_LABEL: MapLabel = MapLabel("TownA")
 MAP_CONST: MapConst = MapConst("TOWN_A")
@@ -87,13 +82,6 @@ READ_ONLY: tuple[EntityKind, ...] = (EntityKind.ROOF, EntityKind.WILD_SLOT)
 
 class TreeUnavailable(Exception):
     pass
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -464,7 +452,6 @@ def test_the_letter_on_a_shared_tile_follows_the_kinds_order() -> None:
 
 # --------------------------------------------------------------------------- refusals
 
-@expected_failure("a tree's text is no tab, whether or not it can be read")
 def test_the_text_kind_makes_no_tab() -> None:
     kinds: tuple[EntityKind, ...] = (EntityKind.NPC, EntityKind.TEXT)
     schemas: tuple[EntitySchema, ...] = tuple(
@@ -578,7 +565,6 @@ def test_the_session_offers_no_parses() -> None:
     need(not hasattr(Session, "parses"), "Session.parses is still there")
 
 
-@expected_failure("the tabs name what is selected as a selection")
 def test_the_panes_are_the_schemas_the_session_hands_out() -> None:
     from textual.widgets import TabPane
 
@@ -624,18 +610,15 @@ def test_the_panes_are_the_schemas_the_session_hands_out() -> None:
 # --------------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     unexpected: int = 0
     skipped: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except TreeUnavailable as exc:
@@ -643,22 +626,14 @@ def main(argv: list[str]) -> int:
             skipped += 1
             continue
         except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
+            print(f"  FAIL {name}: {exc}")
+            unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     if unexpected:
         print(f"\nFAILURES: {unexpected}")
     else:
@@ -667,5 +642,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)

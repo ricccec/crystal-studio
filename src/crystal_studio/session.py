@@ -1,12 +1,13 @@
 """The studio's model. No Textual in here — the TUI is a view over this.
 
-**The view reads no files.** Every byte the studio shows comes out of
-:meth:`Session.load`, which hands back plain data: block ids, resolved colours,
-where the markers go, and the tables already reduced to columns and rows. The TUI
-opens nothing and parses nothing — it draws what it is given. That is what keeps
-the knowledge of what a `person_event` is (and of the `+4` its macro adds behind
-your back) on this side of the line, where exactly one module has to be right
-about it.
+**The view reads no files.** What the studio shows comes out of
+:class:`Session` as plain data: :meth:`Session.load` hands back block ids,
+resolved colours, where the markers go, and the tables already reduced to columns
+and rows, and a form's fields and lists come from the adapter's form that
+:meth:`Session.open_form` gives. The TUI opens nothing and parses nothing. That
+is what keeps the knowledge of what a `person_event` is (and of the `+4` its
+macro adds behind your back) on this side of the line, where exactly one module
+has to be right about it.
 
 Everything the app does to the repo goes through :meth:`Session.apply`, one action
 at a time. That is not an accident of implementation, it is the whole design, and
@@ -44,18 +45,17 @@ from pret_toolkit.shared.edits import StaleEdit
 import crystal_studio_sdk.contract as contract
 from . import prefs, reader, undo
 from .adapterchoice import mount_chosen
-from crystal_studio_sdk.record_entities import RecordAction
 # The answers' shapes and the refusals, re-exported: whatever wants a `MapData`
 # wants it *from the session*, the only thing that can hand it one, and the files
 # these are split over are a matter of size, not a boundary.
 from .model import (Draft, Finding, MapData, MapGeometry, MapRef, Mutation,
-                    Preview, SessionError, StaleWorld)
+                    Preview, Selection, SessionError, StaleWorld)
 from .undo import Applied
-from crystal_studio_sdk.contract import Measured, TextPreview, TextRef
+from crystal_studio_sdk.contract import Measured, TextPreview
 
 __all__ = ["Applied", "Draft", "Finding", "MapData", "MapGeometry", "MapRef",
-           "Measured", "Mutation", "Preview", "Session", "SessionError",
-           "StaleWorld", "TextPreview", "TextRef"]
+           "Measured", "Mutation", "Preview", "Selection", "Session",
+           "SessionError", "StaleWorld", "TextPreview"]
 
 
 class Session:
@@ -90,7 +90,9 @@ class Session:
         files: contract.LoadedTree = contract.LoadedTree(self.root)
         view: contract.ReadOnlyTree = contract.ReadOnlyTree(files)
         hack: contract.Hack = mount_chosen(self.root, self._hack_path, self._adapter, view)
-        self._files: contract.LoadedTree = files  # kept only once the mount answered
+        # Kept only once the mount answered.
+        self._files: contract.LoadedTree = files
+        self._view: contract.ReadOnlyTree = view
         return hack
 
     # -- has the ground moved? ------------------------------------------------ #
@@ -115,7 +117,7 @@ class Session:
             raise StaleWorld(moved)
 
     # -- what this tree can do ------------------------------------------------ #
-    def _writable(self) -> None:
+    def _writable(self) -> contract.Writes:
         """The gate in front of everything that changes the repo, or reasons
         about changing it. Not a hack-name check: the mount declared what this
         tree can do, and "no" comes with the reason."""
@@ -124,6 +126,7 @@ class Session:
                 f"this {self.hack.name} tree is mounted read-only — the studio "
                 "can look at it, not write it. Nothing about it declares a "
                 "write adapter.")
+        return self.hack.writes
 
     def _playable(self) -> None:
         if self.hack.plays is None:
@@ -187,6 +190,11 @@ class Session:
         return self.hack.plays.keeps(line)
 
     @property
+    def writes(self) -> bool:
+        """Whether this tree has a write adapter."""
+        return self.hack.writes is not None
+
+    @property
     def lints(self) -> bool:
         """Whether any linter reads this tree. The panes ask before drawing:
         a tree with no linter has *no findings to look for*, which is a
@@ -227,110 +235,34 @@ class Session:
         """
         return reader.read_map(self.hack.reads, label)
 
-    def sketch(self, action: RecordAction) -> MapGeometry | None:
+    def sketch(self, action: contract.Action) -> MapGeometry | None:
         """A picture of what an action would put on the grid, before it exists —
-        see :func:`.reader.sketch`. Not gated on :meth:`_fresh`: the form calls this
-        on every keystroke, and it draws rather than writes."""
+        see :func:`.reader.sketch`. Not gated on :meth:`_fresh`: it draws rather
+        than writes."""
         self._writable()
         return reader.sketch(self.hack.reads, action)
 
-    # -- what a form may offer ------------------------------------------------ #
-    def choices(self, kind: str, values: dict[str, str] | None = None) -> list[str]:
-        """The constants a field of this kind will accept — the write adapter's
-        enumeration of its own repo.
-
-        `values` is the form as it stands, because some lists depend on another
-        field: which parties exist depends entirely on which class you picked.
-        """
-        self._writable()
-        return self.hack.writes.choices(kind, self._map_consts, values)
-
-    def follows(self, action: type[RecordAction], changed: str,
-                values: dict[str, str]) -> dict[str, str]:
-        """What the form should fill in for itself, now one field has changed — a
-        trainer class knows what it usually wears."""
-        self._writable()
-        return self.hack.writes.follows(action, changed, values)
-
-    def form(self, name: str) -> type[RecordAction] | None:
-        """The app-level forms — the ones not reached by pointing at a row:
-        "newmap" is `a`, "resize" is `s`, "reword" is picking a text under `t`.
-        None when this tree's write adapter doesn't write one, or there is no
-        write adapter at all — either way the view renders the key's absence."""
-        return self.hack.writes.form(name) if self.hack.writes else None
-
-    def sprite_hint(self, map_const: str, sprite: str) -> str:
-        """The sprite field's hint line: who plays this sprite, and whether
-        they can walk here. Measured from the repo by the write adapter — see
-        `pokeprism_devtools/prism/write.Writer.sprite_hint` for how prism counts it. "" on
-        a tree whose adapter has nothing to say, which renders as no hint."""
-        sprite = sprite.strip()
-        if not sprite or self.hack.writes is None:
-            return ""
-        return self.hack.writes.sprite_hint(map_const, sprite)
+    # -- forms ------------------------------------------------------------------ #
+    def open_form(self, intent: contract.Intent) -> contract.Form:
+        """The write adapter's form for an intent. Raises :class:`SessionError`
+        with the reason where there is none."""
+        writes: contract.Writes = self._writable()
+        try:
+            return writes.open_form(intent)
+        except Refused as exc:
+            raise SessionError(str(exc)) from exc
 
     def warm(self) -> None:
-        """Read everything a form will want, before a form asks. A tree with no
-        forms has nothing worth warming."""
-        if self.hack.writes is not None:
+        """Read everything a form will want, before a form asks."""
+        if isinstance(self.hack.writes, contract.KeepsCaches):
             self.hack.writes.warm()
 
-    @property
-    def _map_consts(self) -> tuple[str, ...]:
-        """The one list `offers` can't build for itself: which maps exist is a
-        question for the lint context, which is this object's, not the module's."""
-        return tuple(m.const for m in self.maps)
-
-    # -- what a selected row can do ------------------------------------------- #
-    def adders(self, kind: str) -> tuple[type[RecordAction], ...]:
-        """What the dim "Add new…" row at the foot of a tab opens.
-
-        Keyed by the word the tab carries in `Tab.adds`, so the view knows that a
-        tab can be added to and never learns what it would be adding. More than
-        one means the view asks which — an object is six different things wearing
-        the same coat, and until they share one form the honest thing is to ask.
-
-        Empty on a read-only mount: the dim row draws, and offers nothing.
-        """
-        if self.hack.writes is None:
-            return ()
-        return self.hack.writes.adders(kind)
-
-    def deletion(self, label: str, const: str, ref: contract.Ref) -> RecordAction:
-        """The action `d` would run on this row — the write adapter's answer.
-
-        Raises :class:`SessionError` for the things that cannot be deleted, and
-        says *why* — which beats an absent key, because the reason is the
-        interesting part.
-        """
-        self._writable()
-        try:
-            return self.hack.writes.deletion(label, const, ref)
-        except Refused as exc:
-            raise SessionError(str(exc)) from exc
-
-    def editor(self, label: str, const: str,
-               ref: contract.Ref) -> tuple[type[RecordAction], dict[str, str], dict[str, str]]:
-        """The form `e` would open on this row, filled in with what is there.
-
-        The mirror of :meth:`deletion`, and like it, it refuses by *explaining* —
-        an absent key tells you nothing, and the reason is the interesting part.
-        """
-        self._writable()
-        # A map's header lives in files of the adapter's own choosing, and a
-        # couple of maps have one without having a script file at all — so the
-        # words are read only for a row that could have any.
-        said = [] if ref.what == "map" else self.texts(label)
-        try:
-            return self.hack.writes.editor(label, const, ref, said)
-        except Refused as exc:
-            raise SessionError(str(exc)) from exc
-
     # -- the words ------------------------------------------------------------ #
-    def texts(self, label: str) -> list[TextRef]:
-        """Every text block in one map, as prose — the adapter's reading of its
-        own text macros."""
-        return self.hack.reads.texts(label)
+    def list_texts(self, label: contract.MapLabel) -> list[contract.Entity]:
+        """Every text block in one map. Empty on a tree that lists no text."""
+        if all(schema.kind != contract.EntityKind.TEXT for schema in self.schemas):
+            return []
+        return self.hack.reads.list_entities(label, contract.EntityKind.TEXT)
 
     def measure(self, text: str, box: str = "speech") -> TextPreview:
         """Dialogue-in-progress against the box it lands in, in *tiles*.
@@ -410,7 +342,7 @@ class Session:
         return undo.mutations(self.root, self.history)
 
     # -- changing things ----------------------------------------------------- #
-    def preview(self, action: RecordAction) -> Preview:
+    def preview(self, action: contract.Action) -> Preview:
         """Build the edits without writing them.
 
         Raises :class:`StaleWorld` if the repo moved since we read it — because an
@@ -421,7 +353,8 @@ class Session:
         """
         self._writable()
         self._fresh()
-        return Preview(action, action.run(self.root))
+        result: contract.Result = action.compute_edits(self._view)
+        return Preview(action, result)
 
     def apply(self, preview: Preview) -> Applied:
         """Write the previewed edits, then bring the linter back in step.
@@ -438,7 +371,7 @@ class Session:
 
         applied = Applied(preview.summary, [e.path for e in changed],
                           notes=list(preview.notes),
-                          select=preview.action.selects())
+                          select=preview.result.select_map)
         # The findings as they stood *before* — already computed and cached, so
         # this costs nothing, and it has to be taken before the write.
         before = {d.key() for d in self.lint()}
@@ -457,7 +390,7 @@ class Session:
                               if d.key() not in before]
         return applied
 
-    def act(self, action: RecordAction) -> Applied:
+    def act(self, action: contract.Action) -> Applied:
         """preview + apply, for callers that don't want to look first."""
         return self.apply(self.preview(action))
 
@@ -532,7 +465,7 @@ class Session:
         self._found = None
         # A new map is a new entry in every list of maps, and a new NPC's flag is
         # a new entry in the list the forms offer.
-        if self.hack.writes is not None:
+        if isinstance(self.hack.writes, contract.KeepsCaches):
             self.hack.writes.forget()
         # And the files we just wrote are not "the repo moving under us" — they
         # are us. Without this the very next sweep would report our own edit as

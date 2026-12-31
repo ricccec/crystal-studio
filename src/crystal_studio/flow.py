@@ -1,46 +1,57 @@
 """The write cycle: from "here is a preview" to "the screen is back in step".
 
-Every change the studio makes takes the same four steps, whatever it is — a form
-is filled in, the edits it would make are shown, you agree to them, and the screen
-is re-read. Adding an NPC, rewording a sign and deleting a warp differ only in
-which `Action` goes in at the top; from `_filled` onwards there is one path, and
-this is it.
+Every change takes the same four steps: a form is filled in, the edits it would
+make are shown, you agree to them, and the screen is re-read. Changes differ only
+in which intent goes in at the top; from `_filled` onwards there is one path.
 
-A mixin on `Studio` rather than a class of its own, because it is the app: it
-pushes the app's screens and it puts the app's map back on screen. The split is a
-size, not a boundary — the same admission `model.py` makes about `session.py`. What
-it does buy is that the *cycle* is legible in one place, and it is the part where
-being wrong is expensive.
+A part of the app, split off for size: it pushes the app's screens and keeps the
+*cycle*, where being wrong is expensive, legible in one place.
 
-The whole of it rests on one rule, which `shared/edits.py` argues at length:
-**build an edit, apply it, then build the next.** An `Edit` carries the entire file
-plus the text it was derived from, so two edits built against the same starting
-file do not merge — the second silently overwrites the first. There is therefore no
-"pending changes" tray here and there never will be. Applying *is* saving.
+It rests on one rule, which `shared/edits.py` argues at length: **build an edit,
+apply it, then build the next.** Two edits built against the same starting file do
+not merge, so there is no "pending changes" tray: applying *is* saving.
 """
 
 from __future__ import annotations
 
 from rich.text import Text
 
-from crystal_studio_sdk.record_entities import RecordAction
+import crystal_studio_sdk.contract as contract
+from crystal_studio_sdk.contract import (EditEntity, Entity, FieldName, Intent,
+                                         MapLabel, ResizeMap)
 from .grid import MapGrid
 from .maplist import MapList
 from .screens import Confirm, Findings, Form, History, Picker
-from .session import Draft, Preview, SessionError, TextRef
+from .session import Draft, Preview, SessionError
 from .status import Where
 from .tabs import MapTabs
+from .watch import RepoWatch
+
+_LABEL: FieldName = FieldName("label")
+_TEXT: FieldName = FieldName("text")
+#: How much of a text's opening line a list shows.
+_OPENING_WIDTH = 40
 
 
-class Flow:
+class Flow(RepoWatch):
     """Opening a form, agreeing to a preview, and putting the result on screen."""
 
-    def _open(self, action: type[RecordAction], **values: str) -> None:
+    _const: str | None
+    _wanted: str | None
+    _texts: list[Entity]
+
+    def _open_form(self, intent: Intent, *, at_cursor: bool = False,
+                   values: dict[str, str] | None = None) -> None:
+        """The adapter's form for this intent, or its reason for having none."""
+        try:
+            form: contract.Form = self.session.open_form(intent)
+        except SessionError as exc:
+            self.notify(str(exc), severity="warning", timeout=10)
+            return
         grid = self.query_one("#grid", MapGrid)
-        cursor = grid.cursor if grid.view is not None else None
-        self.push_screen(
-            Form(action, self.session, self._const or "", cursor, values=values or None),
-            self._filled)
+        cursor = grid.cursor if at_cursor and grid.view is not None else None
+        screen: Form = Form(form, self.session, cursor, values)
+        self.push_screen(screen, self._filled)
 
     def _filled(self, result: Preview | Draft | None) -> None:
         if isinstance(result, Draft):
@@ -74,7 +85,7 @@ class Flow:
         self._draft = draft
         self._const = None
         self._data = None
-        self._ref = None
+        self._selection = None
         self.refresh_bindings()
 
         grid = self.query_one("#grid", MapGrid)
@@ -135,54 +146,36 @@ class Flow:
 
     # -- rewording ---------------------------------------------------------------- #
     def action_texts(self) -> None:
-        """Every text block in this map, whether or not anything points at it.
-
-        `e` on an NPC gets you *its* words. This gets you the ones nothing is
-        standing next to — a sign's, a script's, the ones you would otherwise have
-        to go and find.
-        """
+        """Every text block in this map, whether or not anything points at it."""
         if self._const is None or self._wanted is None:
             self.bell()
             return
-        self._texts = self.session.texts(self._wanted)
+        label: MapLabel = MapLabel(self._wanted)
+        self._texts = self.session.list_texts(label)
         if not self._texts:
             self.notify(f"{self._wanted} says nothing yet")
             return
-        rows = [Text.assemble((t.label, "bold"), ("  " + t.opening, " dim"))
+        rows = [Text.assemble((t.values[_LABEL], "bold"),
+                              ("  " + _cut_opening_line(t.values[_TEXT]), " dim"))
                 for t in self._texts]
-        self.push_screen(Picker("Which text?", rows, filterable=True),
-                         lambda i: None if i is None else self._reword(self._texts[i]))
+        picker: Picker = Picker("Which text?", rows, filterable=True)
 
-    def _reword(self, text: TextRef) -> None:
-        if (form := self.session.form("reword")) is None:
-            self.notify("rewording text is not wired for this tree — "
-                        "the words are on screen to read", timeout=8)
-            return
-        # Everything the record knows about *which* block this is, not just the
-        # part that is a field. A label is not an identity — a family label can
-        # hold two boxes — so the line it opens on rides along, and an adapter
-        # that needs it to be sure has it. See `crystal_studio_hacks/vanilla/text.py`.
-        self.push_screen(
-            Form(form, self.session, self._const or "",
-                 values={"label": text.label, "owner": text.owner,
-                         "at": str(text.lineno), "text": text.prose},
-                 boxes={"text": text.box}),
-            self._filled)
+        def edit_picked(index: int | None) -> None:
+            if index is not None:
+                intent: Intent = EditEntity(label, self._texts[index].ref)
+                self._open_form(intent)
+
+        self.push_screen(picker, edit_picked)
 
     # -- resizing ------------------------------------------------------------------ #
     def action_resize(self) -> None:
-        """`s`: change the map's shape from an edge.
-
-        The one thing `edits.EditMap` refuses on the Attributes tab, because
-        doing it right means moving the block grid — and, at the top or left,
-        every object's coordinates — with it. See `asmedit/mapresize.py`.
-        """
-        form = self.session.form("resize")
-        if (form is None or self._const is None or self._wanted is None
+        """`s`: change the map's shape from an edge."""
+        if (not self.session.writes or self._const is None or self._wanted is None
                 or not self._may_write()):
             self.bell()
             return
-        self._open(form)
+        intent: Intent = ResizeMap(MapLabel(self._wanted))
+        self._open_form(intent)
 
     # -- taking it back --------------------------------------------------------- #
     def action_undo(self) -> None:
@@ -253,3 +246,8 @@ class Flow:
         if want:
             self._load(want)
         self._lint()
+
+
+def _cut_opening_line(text: str) -> str:
+    first: str = next((line for line in text.split("\n") if line.strip()), "")
+    return first[:_OPENING_WIDTH]

@@ -13,11 +13,9 @@ the same questions are asked of it too.
 
 from __future__ import annotations
 
-import functools
 import re
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -40,26 +38,6 @@ def check(label: str, cond: bool, detail: str = "") -> None:
     print(f"  [{'OK  ' if cond else 'FAIL'}] {label}{f' — {detail}' if detail else ''}")
     if not cond:
         FAILED += 1
-
-
-def expected_failure(reason: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
-    """A strict expected failure: the test is counted as failed once it stops failing
-    on an assertion. Any other error stays an error. `--runxfail` on the command line
-    reports the assertion as a failure."""
-    def mark(test: Callable[..., None]) -> Callable[..., None]:
-        @functools.wraps(test)
-        def run_marked_test(*args: object) -> None:
-            try:
-                test(*args)
-            except AssertionError as exc:
-                if "--runxfail" in sys.argv:
-                    check(str(exc), False)
-                else:
-                    print(f"  [XFAIL] {reason}")
-                return
-            check(f"passes while marked as an expected failure: {reason}", False)
-        return run_marked_test
-    return mark
 
 
 def _submit_deletion(s: Session, label: str, ref: contract.Ref) -> contract.Action:
@@ -386,7 +364,6 @@ def test_the_session_sees_no_name(root: Path) -> None:
           slots.index("radius_y") < slots.index("radius_x"))
 
 
-@expected_failure("the session previews what a deletion's form submits")
 def test_deletion_splices_the_head(root: Path) -> None:
     print("\ndeleting through the head block leaves the scripts below untouched")
     src = root / "maps/TownA.asm"

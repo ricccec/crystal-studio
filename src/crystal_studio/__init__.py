@@ -8,9 +8,10 @@ assembles.
 
 The studio is the place where it's one thing again. Its model lives in
 :mod:`.session`; the TUI is a view over it, and the view reads no files —
-everything it draws comes through :meth:`.session.Session.load`, and everything
-it changes goes out as an :class:`crystal_studio_sdk.contract.Action` whose fields it renders
-without knowing what they mean.
+what it draws comes from :meth:`.session.Session.load` or from an adapter's form,
+and everything it changes is filled in on such a form, drawn without knowing what
+its fields mean, and goes out as an
+:class:`crystal_studio_sdk.contract.Action`.
 """
 
 from __future__ import annotations

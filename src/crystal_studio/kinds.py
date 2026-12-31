@@ -20,6 +20,8 @@ class Layout(Enum):
     ROWS = auto()
     #: A row for each field, with its label beside its value.
     FIELD_AND_VALUE = auto()
+    #: The kind is no tab.
+    NO_TAB = auto()
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,7 @@ KIND_TABLES: dict[EntityKind, KindTable] = {
     EntityKind.WILD_SLOT: KindTable(
         "Wild", note=_WILD_IS_READ_ONLY,
         grouped=(FieldName("table"), FieldName("time"))),
+    EntityKind.TEXT: KindTable("Text", layout=Layout.NO_TAB),
 }
 
 #: The kinds with a letter, the one that shows on a shared tile first.
@@ -75,7 +78,9 @@ UNREADABLE_TITLE = "Unreadable"
 def list_tab_titles(schemas: Sequence[EntitySchema]) -> tuple[str, ...]:
     """Every tab a tree with these schemas can show, in the order of the tab strip:
     the unreadable one stands after the connections, or last without them."""
-    kinds: list[EntityKind] = [schema.kind for schema in schemas]
+    kinds: list[EntityKind] = [
+        schema.kind for schema in schemas
+        if KIND_TABLES[schema.kind].layout is not Layout.NO_TAB]
     titles: list[str] = [KIND_TABLES[kind].title for kind in kinds]
     unreadable_at: int = (kinds.index(EntityKind.CONNECTION) + 1
                           if EntityKind.CONNECTION in kinds else len(kinds))
